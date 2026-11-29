@@ -14,4 +14,5 @@ public class CardListRequest {
     private Integer pageSize;
     private String boardType;
     private int threshold;
+    private Long themeBoardId;
 }

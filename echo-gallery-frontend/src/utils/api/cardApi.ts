@@ -4,14 +4,14 @@ import request from "./request"
 
 export const cardApi = {
     // 取得卡片瀑布流
-    getCards(data: { pageNumber: number, pageSize: number, boardType: BoardType, threshold?: number }): Promise<CardDto[]>{
+    getCards(data: { pageNumber: number, pageSize: number, boardType: BoardType, threshold?: number, themeBoardId?: number }): Promise<CardDto[]>{
         return request({
             url: "/cards/list",
             method: "POST",
             data
         });
     },
-    getRandomCards(data: { pageSize: number, startId?: number, cursorId?: number }): Promise<RandomCardPageResponse> {
+    getRandomCards(data: { pageSize: number, startId?: number, cursorId?: number, themeBoardId?: number }): Promise<RandomCardPageResponse> {
         return request({
             url: "/cards/random",
             method: "POST",

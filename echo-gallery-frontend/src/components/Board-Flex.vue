@@ -18,6 +18,8 @@ const props = defineProps<{
   title?: string;
   description?: string;
   filters?: Record<string, unknown>;
+  detailQuery?: Record<string, string | number | undefined>;
+  emptyDescription?: string;
 }>();
 
 const router = useRouter();
@@ -52,10 +54,14 @@ const {
 
     queryFn: async ({ pageParam }): Promise<BoardQueryPage> => {
       if (props.boardType === 'random') {
+        const themeBoardId = typeof normalizedFilters.value.themeBoardId === 'number'
+          ? normalizedFilters.value.themeBoardId
+          : undefined
         const page = await cardApi.getRandomCards({
           pageSize: PAGE_SIZE,
           startId: pageParam.startId,
           cursorId: pageParam.cursorId,
+          themeBoardId,
         })
         return {
           content: page.content,
@@ -68,11 +74,15 @@ const {
       const threshold = typeof normalizedFilters.value.threshold === 'number'
         ? normalizedFilters.value.threshold
         : undefined
+      const themeBoardId = typeof normalizedFilters.value.themeBoardId === 'number'
+        ? normalizedFilters.value.themeBoardId
+        : undefined
       const content = await cardApi.getCards({
         pageNumber: pageParam.pageNumber,
         pageSize: PAGE_SIZE,
         boardType: props.boardType,
         threshold,
+        themeBoardId,
       })
       return {
         content,
@@ -99,7 +109,7 @@ function handleOpenDetail(card: CardDto) {
   router.push({
     name: "CardDetail",
     params: { id: card.id },
-    query: { from: props.boardType },
+    query: { from: props.boardType, ...props.detailQuery },
   });
 
   if (shouldMarkReviewedOnOpenDetail(props.boardType)) {
@@ -173,7 +183,7 @@ onUnmounted(() => {
       </div>
 
       <div v-else-if="cardList.length === 0" class="board-state">
-        目前檢視中沒有卡片。可以調整檢視方式，或新建一張卡片。
+        {{ emptyDescription ?? '目前檢視中沒有卡片。可以調整檢視方式，或新建一張卡片。' }}
       </div>
 
       <div class="feed-container" v-else>

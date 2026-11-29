@@ -76,6 +76,33 @@ final class CardSearchSpecifications {
         };
     }
 
+    static Specification<Card> withTags(
+            Long userId,
+            List<Long> requestedTagIds,
+            CardSearchTagMode tagMode,
+            boolean archived,
+            Integer snoozeThreshold) {
+        List<Long> tagIds = requestedTagIds.stream().distinct().toList();
+        return (root, query, criteriaBuilder) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            predicates.add(criteriaBuilder.equal(root.get("user").get("id"), userId));
+            predicates.add(archived
+                    ? criteriaBuilder.isTrue(root.get("isArchived"))
+                    : criteriaBuilder.isFalse(root.get("isArchived")));
+            if (snoozeThreshold != null) {
+                predicates.add(criteriaBuilder.greaterThan(root.get("snoozeCount"), snoozeThreshold));
+            }
+            if (tagIds.isEmpty()) {
+                predicates.add(criteriaBuilder.disjunction());
+            } else {
+                predicates.add(tagMode == CardSearchTagMode.AND
+                        ? hasAllTags(root, query.subquery(Long.class), criteriaBuilder, tagIds)
+                        : hasAnyTag(root, query.subquery(Integer.class), criteriaBuilder, tagIds));
+            }
+            return criteriaBuilder.and(predicates.toArray(Predicate[]::new));
+        };
+    }
+
     private static Predicate hasAnyTag(
             Root<Card> root,
             Subquery<Integer> subquery,

@@ -48,7 +48,17 @@ const goBack = () => {
   }
   // 沒有紀錄（重新整理 / 外部連結進入）→ 退回到 query 記錄的來源看板，沒有就給預設值
   const fallbackBoard = (route.query.from as string) || 'all';
-  router.push(fallbackBoard === 'goal' ? '/board/goals' : `/board/${fallbackBoard}`);
+  if (fallbackBoard === 'goal') {
+    router.push('/board/goals');
+    return;
+  }
+  if (fallbackBoard === 'all') {
+    const theme = typeof route.query.theme === 'string' ? route.query.theme : undefined;
+    const view = typeof route.query.view === 'string' ? route.query.view : undefined;
+    router.push({ path: '/board/all', query: { ...(theme ? { theme } : {}), ...(view ? { view } : {}) } });
+    return;
+  }
+  router.push(`/board/${fallbackBoard}`);
 };
 
 // --- 💡 編輯模式核心邏輯 ---

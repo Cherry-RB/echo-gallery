@@ -13,6 +13,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.echogallery.tag.Tag;
 import com.echogallery.tag.TagRepository;
+import com.echogallery.cardtheme.CardThemeBoardService;
+import com.echogallery.cardtheme.CardThemeBoardTagMode;
 import com.echogallery.user.User;
 import com.echogallery.user.UserRepository;
 import com.echogallery.util.SecurityUtil;
@@ -33,6 +36,7 @@ public class CardService {
     private final CardRepository cardRepository;
     private final UserRepository userRepository;
     private final TagRepository tagRepository;
+    private final CardThemeBoardService cardThemeBoardService;
     private final Clock clock;
     private final com.echogallery.treasure.TreasureLifecycle treasureLifecycle;
 
@@ -66,6 +70,35 @@ public class CardService {
 
         // 4. 根據看板類型，查出該使用者的分頁卡片資料
         BoardType boardType = BoardType.from(request.getBoardType());
+        if (request.getThemeBoardId() != null) {
+            if (boardType == BoardType.TODAY || boardType == BoardType.RANDOM) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "此檢視方式請使用對應的卡片查詢入口");
+            }
+            var scope = cardThemeBoardService.scope(request.getThemeBoardId(), userId);
+            if (scope.tagIds().isEmpty()) {
+                return List.of();
+            }
+            boolean archived = boardType == BoardType.ARCHIVED;
+            Integer snoozeThreshold = boardType == BoardType.SNOOZED
+                    ? request.getThreshold() <= 0 ? 10 : request.getThreshold()
+                    : null;
+            Specification<Card> themedSpecification = CardSearchSpecifications.withTags(
+                    userId,
+                    scope.tagIds(),
+                    scope.tagMode() == CardThemeBoardTagMode.AND ? CardSearchTagMode.AND : CardSearchTagMode.OR,
+                    archived,
+                    snoozeThreshold);
+            Pageable themedPageable = boardType == BoardType.HOT
+                    ? PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "likeCount")
+                            .and(Sort.by(Sort.Direction.DESC, "updatedAt"))
+                            .and(Sort.by(Sort.Direction.DESC, "id")))
+                    : pageable;
+            Page<Card> themedCards = cardRepository.findAll(
+                    themedSpecification,
+                    themedPageable);
+            return toSummaryResponses(userId, themedCards.getContent());
+        }
+
         Page<Card> cardPage = switch (boardType) {
             // Sort.by(Sort.Direction.DESC, "nextShowAt").and(Sort.by(Sort.Direction.DESC, "id"))
             case TODAY -> {
@@ -85,9 +118,7 @@ public class CardService {
         };
 
         // 5. 轉換為 Response DTO 列表回傳
-        return cardPage.getContent().stream()
-                .map(this::convertToSummaryResponse)
-                .toList();
+        return toSummaryResponses(userId, cardPage.getContent());
     }
 
     @Transactional(readOnly = true)
@@ -99,6 +130,20 @@ public class CardService {
 
         if ((startId == null) != (cursorId == null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "隨機起點與游標必須同時提供");
+        }
+
+        if (request.themeBoardId() != null) {
+            var scope = cardThemeBoardService.scope(request.themeBoardId(), userId);
+            if (scope.tagIds().isEmpty()) {
+                return new RandomCardPageResponse(List.of(), null, null, false);
+            }
+            Specification<Card> themedSpecification = CardSearchSpecifications.withTags(
+                    userId,
+                    scope.tagIds(),
+                    scope.tagMode() == CardThemeBoardTagMode.AND ? CardSearchTagMode.AND : CardSearchTagMode.OR,
+                    false,
+                    null);
+            return getRandomCards(themedSpecification, userId, size, startId, cursorId);
         }
 
         Pageable limit = PageRequest.of(0, size);
@@ -157,6 +202,78 @@ public class CardService {
         return toRandomCardPage(wrappedCards, startId, nextCursorId, hasMore);
     }
 
+    private RandomCardPageResponse getRandomCards(
+            Specification<Card> scope,
+            Long userId,
+            int size,
+            Long startId,
+            Long cursorId) {
+        Pageable limit = PageRequest.of(0, size, Sort.by(Sort.Direction.DESC, "id"));
+        if (startId == null) {
+            long totalCards = cardRepository.count(scope);
+            if (totalCards == 0) {
+                return new RandomCardPageResponse(List.of(), null, null, false);
+            }
+            long randomOffset = ThreadLocalRandom.current().nextLong(totalCards);
+            Long selectedStartId = cardRepository.findAll(
+                    scope,
+                    PageRequest.of(Math.toIntExact(randomOffset), 1, Sort.by(Sort.Direction.DESC, "id")))
+                    .getContent()
+                    .getFirst()
+                    .getId();
+            List<Card> cards = cardRepository.findAll(
+                    scope.and(idLessThanOrEqualTo(selectedStartId)), limit).getContent();
+            Long nextCursorId = cards.getLast().getId();
+            boolean hasMore = cardRepository.exists(scope.and(idLessThan(nextCursorId)))
+                    || cardRepository.exists(scope.and(idGreaterThan(selectedStartId)));
+            return toRandomCardPage(userId, cards, selectedStartId, nextCursorId, hasMore);
+        }
+
+        if (cursorId <= startId) {
+            List<Card> tailCards = cardRepository.findAll(scope.and(idLessThan(cursorId)), limit).getContent();
+            if (!tailCards.isEmpty()) {
+                Long nextCursorId = tailCards.getLast().getId();
+                boolean hasMore = cardRepository.exists(scope.and(idLessThan(nextCursorId)))
+                        || cardRepository.exists(scope.and(idGreaterThan(startId)));
+                return toRandomCardPage(userId, tailCards, startId, nextCursorId, hasMore);
+            }
+            List<Card> wrappedCards = cardRepository.findAll(scope.and(idGreaterThan(startId)), limit).getContent();
+            if (wrappedCards.isEmpty()) {
+                return new RandomCardPageResponse(List.of(), startId, cursorId, false);
+            }
+            Long nextCursorId = wrappedCards.getLast().getId();
+            boolean hasMore = cardRepository.exists(scope.and(idLessThanAndGreaterThan(nextCursorId, startId)));
+            return toRandomCardPage(userId, wrappedCards, startId, nextCursorId, hasMore);
+        }
+
+        List<Card> wrappedCards = cardRepository.findAll(
+                scope.and(idLessThanAndGreaterThan(cursorId, startId)), limit).getContent();
+        if (wrappedCards.isEmpty()) {
+            return new RandomCardPageResponse(List.of(), startId, cursorId, false);
+        }
+        Long nextCursorId = wrappedCards.getLast().getId();
+        boolean hasMore = cardRepository.exists(scope.and(idLessThanAndGreaterThan(nextCursorId, startId)));
+        return toRandomCardPage(userId, wrappedCards, startId, nextCursorId, hasMore);
+    }
+
+    private Specification<Card> idLessThanOrEqualTo(Long id) {
+        return (root, query, criteriaBuilder) -> criteriaBuilder.lessThanOrEqualTo(root.get("id"), id);
+    }
+
+    private Specification<Card> idLessThan(Long id) {
+        return (root, query, criteriaBuilder) -> criteriaBuilder.lessThan(root.get("id"), id);
+    }
+
+    private Specification<Card> idGreaterThan(Long id) {
+        return (root, query, criteriaBuilder) -> criteriaBuilder.greaterThan(root.get("id"), id);
+    }
+
+    private Specification<Card> idLessThanAndGreaterThan(Long upperExclusive, Long lowerExclusive) {
+        return (root, query, criteriaBuilder) -> criteriaBuilder.and(
+                criteriaBuilder.lessThan(root.get("id"), upperExclusive),
+                criteriaBuilder.greaterThan(root.get("id"), lowerExclusive));
+    }
+
     private RandomCardPageResponse toRandomCardPage(
             List<Card> cards,
             Long startId,
@@ -164,6 +281,19 @@ public class CardService {
             boolean hasMore) {
         return new RandomCardPageResponse(
                 cards.stream().map(this::convertToSummaryResponse).toList(),
+                startId,
+                cursorId,
+                hasMore);
+    }
+
+    private RandomCardPageResponse toRandomCardPage(
+            Long userId,
+            List<Card> cards,
+            Long startId,
+            Long cursorId,
+            boolean hasMore) {
+        return new RandomCardPageResponse(
+                toSummaryResponses(userId, cards),
                 startId,
                 cursorId,
                 hasMore);
@@ -192,6 +322,24 @@ public class CardService {
                 .map(this::convertToSummaryResponse)
                 .toList();
         return new PageResponse<>(content, page.getNumber(), page.getSize(), page.getTotalElements(), page.getTotalPages());
+    }
+
+    private List<CardSummaryResponse> toSummaryResponses(Long userId, List<Card> cards) {
+        List<Long> cardIds = cards.stream().map(Card::getId).toList();
+        if (cardIds.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Card> cardsWithTags = cardRepository.findAllWithTagsByUserIdAndIdIn(userId, cardIds).stream()
+                .collect(java.util.stream.Collectors.toMap(
+                        Card::getId,
+                        card -> card,
+                        (first, ignored) -> first,
+                        LinkedHashMap::new));
+        return cardIds.stream()
+                .map(cardsWithTags::get)
+                .filter(java.util.Objects::nonNull)
+                .map(this::convertToSummaryResponse)
+                .toList();
     }
 
     @Transactional

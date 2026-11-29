@@ -31,7 +31,7 @@ public class CardController {
      * @return
      */
     @PostMapping("/list")
-    public ResponseEntity<List<CardSummaryResponse>> cardList(@RequestBody CardListRequest request) {
+    public ResponseEntity<List<CardSummaryResponse>> cardList(@Valid @RequestBody CardListRequest request) {
         List<CardSummaryResponse> cards = cardService.getCardList(request);
         return ResponseEntity.ok(cards);
     }

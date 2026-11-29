@@ -15,11 +15,15 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.echogallery.card.CardRepository;
+import com.echogallery.cardtheme.CardThemeBoard;
+import com.echogallery.cardtheme.CardThemeBoardRepository;
+import com.echogallery.cardtheme.CardThemeBoardTagMode;
 import com.echogallery.experiment.ExperimentPinnedPracticeRepository;
 import com.echogallery.experiment.ExperimentRecordRepository;
 import com.echogallery.experiment.ExperimentTopicRepository;
 import com.echogallery.support.IntegrationTestBase;
 import com.echogallery.user.UserRepository;
+import com.echogallery.tag.TagRepository;
 import com.echogallery.work.CreativeWorkRepository;
 import com.echogallery.work.WorkSourceRepository;
 
@@ -34,6 +38,8 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     @Autowired DemoSessionService demos;
     @Autowired UserRepository users;
     @Autowired CardRepository cards;
+    @Autowired CardThemeBoardRepository themeBoards;
+    @Autowired TagRepository tags;
     @Autowired CreativeWorkRepository works;
     @Autowired WorkSourceRepository workSources;
     @Autowired ExperimentRecordRepository records;
@@ -111,6 +117,23 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
         reset(session.token());
 
         assertThat(records.findById(recordId)).isEmpty();
+    }
+
+    @Test
+    void resetClearsThemeBoardsBeforeDeletingDemoCardsAndTags() throws Exception {
+        DemoSession session = start("tech");
+        var tag = tags.findAllByUserId(session.userId()).getFirst();
+        themeBoards.saveAndFlush(new CardThemeBoard(
+                users.findById(session.userId()).orElseThrow(),
+                "Demo theme",
+                CardThemeBoardTagMode.OR,
+                1,
+                java.util.Set.of(tag)));
+
+        reset(session.token());
+
+        assertThat(themeBoards.findAllByUserIdOrdered(session.userId())).isEmpty();
+        assertThat(cards.findAllByUserId(session.userId())).hasSize(15);
     }
 
     @Test

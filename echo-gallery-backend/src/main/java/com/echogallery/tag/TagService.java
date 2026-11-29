@@ -11,6 +11,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.echogallery.card.Card;
 import com.echogallery.card.PageResponse;
+import com.echogallery.cardtheme.CardThemeBoardService;
 import com.echogallery.util.SecurityUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -20,6 +21,7 @@ import lombok.RequiredArgsConstructor;
 public class TagService {
 
     private final TagRepository tagRepository;
+    private final CardThemeBoardService cardThemeBoardService;
 
     @Transactional(readOnly = true)
     public PageResponse<TagDto> getTagList(String keyword, int requestedPage, int requestedSize){
@@ -94,6 +96,7 @@ public class TagService {
         for(Card card : tag.getCards()){
             card.getTags().remove(tag);
         }
+        cardThemeBoardService.removeTagFromOwnedBoards(tag);
         tagRepository.delete(tag);
     }
 

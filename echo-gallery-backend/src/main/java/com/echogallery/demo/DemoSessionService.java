@@ -48,6 +48,7 @@ public class DemoSessionService {
     private final com.echogallery.treasure.TreasureLifecycle treasureLifecycle;
     private final com.echogallery.experiment.ExperimentRepository experimentRepository;
     private final com.echogallery.work.CreativeWorkRepository workRepository;
+    private final com.echogallery.cardtheme.CardThemeBoardService cardThemeBoardService;
 
     @Transactional
     public AuthDto.AuthResponse create(String libraryKey) {
@@ -148,6 +149,7 @@ public class DemoSessionService {
             issueCardRepository.deleteByIssueId(issue.getId());
         }
         issueRepository.deleteAll(issueRepository.findAllByUserId(user.getId()));
+        cardThemeBoardService.clearOwner(user.getId());
         cardRepository.deleteAll(cardRepository.findAllByUserId(user.getId()));
         cardRepository.flush();
         tagRepository.deleteAll(tagRepository.findAllByUserId(user.getId()));
