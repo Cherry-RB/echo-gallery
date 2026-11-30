@@ -26,6 +26,7 @@ public class ExperimentRecordService {
     private final ExperimentRecordRepository records;
     private final ExperimentRecordTopicRepository recordTopics;
     private final ExperimentTopicRepository topics;
+    private final ExperimentTaskService experimentTasks;
     private final com.echogallery.work.WorkSourceRepository workSources;
     private final com.echogallery.goal.GoalActivityRecorder goalActivity;
 
@@ -97,7 +98,12 @@ public class ExperimentRecordService {
             }
             return responseWithTopics(existing.get());
         }
-        var created = records.saveAndFlush(new ExperimentRecord(experiment, request.requestId(), hash, draft));
+        var created = new ExperimentRecord(experiment, request.requestId(), hash, draft);
+        if (request.sourceTaskCardId() != null) {
+            created.setSourceTaskCard(experimentTasks.resolveRecordSource(
+                    request.sourceTaskCardId(), experimentId, owner()));
+        }
+        created = records.saveAndFlush(created);
         var selectedTopics = replaceTopics(experiment, created, request.topicIds());
         goalActivity.record("EXPERIMENT_RECORD_CREATED", "experiment-record:" + created.getId(),
                 com.echogallery.goal.GoalData.Kind.EXPERIMENT, experimentId,
@@ -112,6 +118,10 @@ public class ExperimentRecordService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆紀錄已有較新內容，請保留草稿後重新載入");
         }
         record.apply(request.draft());
+        if (request.sourceTaskCardId() != null) {
+            record.setSourceTaskCard(experimentTasks.resolveRecordSource(
+                    request.sourceTaskCardId(), experimentId, owner()));
+        }
         var selectedTopics = request.topicIds() == null
                 ? topicResponses(record)
                 : replaceTopics(record.getExperiment(), record, request.topicIds());
@@ -179,7 +189,8 @@ public class ExperimentRecordService {
             String value = String.join("\u0000", String.valueOf(request.title()), String.valueOf(request.content()),
                     String.valueOf(request.practiceText()), String.valueOf(request.recordedOn()),
                     String.valueOf(request.understandingNode()), String.valueOf(request.methodCandidate()),
-                    String.valueOf(request.highlight()), String.valueOf(request.topicIds() == null
+                    String.valueOf(request.highlight()), String.valueOf(request.sourceTaskCardId()),
+                    String.valueOf(request.topicIds() == null
                             ? java.util.List.of()
                             : request.topicIds().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList()));
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));

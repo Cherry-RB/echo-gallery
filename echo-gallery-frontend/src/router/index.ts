@@ -130,6 +130,11 @@ const routes = [
       component: () => import('../views/experiment/ExperimentList.vue')
     },
     {
+      path: 'experiments/tasks',
+      name: 'ExperimentTaskBoard',
+      component: () => import('../views/experiment/ExperimentTaskBoard.vue')
+    },
+    {
       path: 'experiments/:id',
       name: 'ExperimentDetail',
       meta: { layout: 'detail' },

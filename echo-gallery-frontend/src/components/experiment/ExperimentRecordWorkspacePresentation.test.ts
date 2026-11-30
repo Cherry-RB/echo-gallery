@@ -22,7 +22,7 @@ const topics: ExperimentTopicDto[] = [
 const record: ExperimentRecordDto = {
   id: 10, title: '今天的練習', content: '完整內容'.repeat(100), practiceText: '先畫五分鐘',
   recordedOn: '2026-11-21', understandingNode: true, methodCandidate: false, highlight: 'GENERAL',
-  version: 0, createdAt: '2026-11-21T01:00:00Z', updatedAt: '2026-11-21T01:00:00Z', topics: [topics[0]!],
+  version: 0, createdAt: '2026-11-21T01:00:00Z', updatedAt: '2026-11-21T01:00:00Z', topics: [topics[0]!], sourceTaskCard: null,
 }
 const wrappers: Array<{ unmount: () => void }> = []
 const global = { plugins: [ElementPlus], stubs: {

@@ -11,7 +11,7 @@ const record: ExperimentRecordDto = {
   id: 1, title: '每日練習', content: '今天畫了十分鐘。', practiceText: '先畫五分鐘。',
   recordedOn: '2026-11-21', understandingNode: true, methodCandidate: false, highlight: 'GAIN',
   version: 0, createdAt: '2026-11-21T01:00:00Z', updatedAt: '2026-11-21T02:00:00Z',
-  topics: [],
+  topics: [], sourceTaskCard: null,
 }
 const wrappers: Array<{ unmount: () => void }> = []
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -96,20 +96,19 @@ describe('探索紀錄的閱讀與輸入', () => {
     expect(wrapper.emitted('edit')).toHaveLength(1)
   })
 
-  it.each([0, 1, 2])('第 %i 個主要欄位單獨有值即可保存，整理資訊固定可見', async fieldIndex => {
+  it('內容是預設可見的主要欄位，更多整理選項預設收合', async () => {
     const wrapper = mount(Editor, { props: { modelValue: true }, global })
     wrappers.push(wrapper)
     await flushPromises()
     const save = () => wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!
     expect(save().attributes('disabled')).toBeDefined()
-    await wrapper.findAll('input.el-input__inner, textarea')[fieldIndex]!.setValue('新的紀錄')
-    expect(wrapper.find('.editor-organization').exists()).toBe(true)
-    expect(wrapper.find('details').exists()).toBe(false)
+    await wrapper.get('textarea[aria-label="紀錄內容"]').setValue('新的紀錄')
+    expect(wrapper.find('.record-advanced').exists()).toBe(true)
+    expect(wrapper.get('.record-advanced').attributes('open')).toBeUndefined()
     expect(save().attributes('disabled')).toBeUndefined()
-    expect(wrapper.text()).not.toContain('選填')
     await save().trigger('click')
     const payload = wrapper.emitted('save')![0]![0] as Record<string, unknown>
-    expect(payload[['title', 'content', 'practiceText'][fieldIndex]!]).toBe('新的紀錄')
+    expect(payload.content).toBe('新的紀錄')
   })
 
   it('開啟後聚焦內容，儲存中無法再次送出', async () => {

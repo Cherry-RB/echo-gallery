@@ -41,4 +41,19 @@ describe('ExpandableText', () => {
 
     expect(wrapper.find('.expand-button').exists()).toBe(false)
   })
+
+  it('行內全文入口在收合時維持於內容末端', async () => {
+    const wrapper = mount(ExpandableText, {
+      props: { content: '一段超出預覽範圍的議題內容', lines: 2, inlineToggle: true },
+    })
+    const content = wrapper.get('.expandable-content').element
+    Object.defineProperty(content, 'scrollHeight', { configurable: true, value: 120 })
+    Object.defineProperty(content, 'clientHeight', { configurable: true, value: 48 })
+    await nextTick()
+    window.dispatchEvent(new Event('resize'))
+    await nextTick()
+
+    expect(wrapper.classes()).toContain('inline-toggle')
+    expect(wrapper.get('.expand-button').text()).toBe('展開全文')
+  })
 })

@@ -17,6 +17,7 @@ import { getTextLength, trimToTextLength } from '../../utils/textLength'
 import { formatDate } from '../../utils/formatDate'
 import { experimentApi } from '../../utils/api/experimentApi'
 import { experimentThemeOptions, getExperimentThemeStyle } from '../../utils/experimentTheme'
+import ExperimentTaskCollection from '../../components/experiment/ExperimentTaskCollection.vue'
 
 defineProps<{ id?: string }>()
 
@@ -175,6 +176,8 @@ const submitEdit = () => {
           <p v-else>尚未記下想達成的改變。</p>
         </div>
       </section>
+
+      <ExperimentTaskCollection :experiment="experimentQuery.data.value" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
 
       <ExperimentRecordWorkspace :experiment-id="experimentId" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
       <ExperimentOrganizationPanel :experiment-id="experimentId" />

@@ -15,6 +15,7 @@ import AppDialog from '../../components/AppDialog.vue'
 import ExperimentRecordEditor from '../../components/experiment/ExperimentRecordEditor.vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import AppEmptyState from '../../components/ui/AppEmptyState.vue'
+import ExperimentModuleNav from '../../components/experiment/ExperimentModuleNav.vue'
 
 const router = useRouter()
 const queryClient = useQueryClient()
@@ -112,6 +113,7 @@ const submit = () => {
         <el-button type="primary" :icon="Plus" @click="openCreate">建立實驗主題</el-button>
       </template>
     </PageHeader>
+    <ExperimentModuleNav />
 
     <div class="experiment-dashboard app-workspace">
       <div class="experiment-list-toolbar app-toolbar">
@@ -175,7 +177,7 @@ const submit = () => {
               </div>
             </el-tooltip>
             <footer class="experiment-card-footer">
-              <span>{{ experiment.explorationRecordCount }} 筆</span>
+              <span>紀錄 {{ experiment.explorationRecordCount }}</span>
               <time :datetime="formatDate(experiment.updatedAt, 'YYYY-MM-DD')">{{ formatDate(experiment.updatedAt, 'YYYY-MM-DD') }}</time>
               <el-button class="quick-record-trigger" text type="primary" @click.stop="openQuickRecord(experiment.id)">＋紀錄</el-button>
             </footer>
@@ -247,7 +249,7 @@ const submit = () => {
 .experiment-list-page { width: 100%; box-sizing: border-box; }
 .experiment-list-toolbar { display: flex; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); }
 .experiment-results { margin: 0 0 var(--space-md); color: var(--el-text-color-regular); font-size: var(--type-secondary); }
-.experiment-dashboard { padding: var(--space-lg); }
+.experiment-dashboard { padding: var(--workspace-padding); }
 .experiment-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-md); }
 .experiment-list-card { box-shadow: none; cursor: pointer; }
 .experiment-list-card :deep(.el-card__body) { display: flex; height: 100%; box-sizing: border-box; padding: var(--space-md); }
@@ -258,7 +260,7 @@ const submit = () => {
 .experiment-title { display: -webkit-box; margin: 0; overflow: hidden; color: var(--el-text-color-primary); font-size: var(--type-card-title); font-weight: var(--weight-semibold); line-height: var(--leading-card-title); overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .experiment-direction { min-width: 0; }
 .experiment-direction-label { display: block; margin-bottom: var(--space-2xs); color: var(--el-color-primary); font-size: var(--type-meta); font-weight: var(--weight-semibold); line-height: var(--leading-ui); }
-.experiment-direction p { display: -webkit-box; margin: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: var(--type-secondary); line-height: var(--leading-ui); overflow-wrap: break-word; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+.experiment-direction p { display: -webkit-box; margin: 0; overflow: hidden; color: var(--el-text-color-secondary); font-size: var(--type-secondary); line-height: var(--leading-ui); overflow-wrap: break-word; white-space: pre-line; -webkit-box-orient: vertical; -webkit-line-clamp: 4; }
 .experiment-direction.empty p { color: var(--el-text-color-placeholder); }
 .experiment-card-footer { display: flex; align-items: center; gap: var(--space-sm); margin-top: auto; color: var(--el-text-color-placeholder); font-size: var(--type-meta); line-height: var(--leading-ui); }
 .experiment-card-footer time { white-space: nowrap; }

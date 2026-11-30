@@ -59,7 +59,7 @@ describe('實驗列表操作與分頁', () => {
 
   it('顯示新探索紀錄數，不再開啟舊探索歷程', async () => {
     const wrapper = render()
-    await vi.waitFor(() => expect(wrapper.text()).toContain('1 筆'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('紀錄 1'))
     expect(wrapper.findComponent({ name: 'ExperimentExplorationHistoryDialog' }).exists()).toBe(false)
   })
 
@@ -84,7 +84,7 @@ describe('實驗列表操作與分頁', () => {
     expect(pagination.props('pageSize')).toBe(20)
     expect(pagination.props('layout')).toBe('total, prev, pager, next')
     expect(wrapper.find('[aria-label="實驗主題操作"]').exists()).toBe(false)
-    expect(wrapper.get('.experiment-card-footer').text()).toContain('1 筆')
+    expect(wrapper.get('.experiment-card-footer').text()).toContain('紀錄 1')
     expect(wrapper.get('.experiment-card-footer time').text()).toBe('2026-10-16')
     pagination.vm.$emit('current-change', 2)
     await vi.waitFor(() => expect(state.list).toHaveBeenCalledWith(false, 1, 20))

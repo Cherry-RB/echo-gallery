@@ -20,7 +20,9 @@ import com.echogallery.cardtheme.CardThemeBoardRepository;
 import com.echogallery.cardtheme.CardThemeBoardTagMode;
 import com.echogallery.experiment.ExperimentPinnedPracticeRepository;
 import com.echogallery.experiment.ExperimentRecordRepository;
+import com.echogallery.experiment.ExperimentTaskRepository;
 import com.echogallery.experiment.ExperimentTopicRepository;
+import com.echogallery.experiment.NourishmentFeelingRepository;
 import com.echogallery.support.IntegrationTestBase;
 import com.echogallery.user.UserRepository;
 import com.echogallery.tag.TagRepository;
@@ -45,6 +47,8 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     @Autowired ExperimentRecordRepository records;
     @Autowired ExperimentTopicRepository topics;
     @Autowired ExperimentPinnedPracticeRepository pinnedPractices;
+    @Autowired ExperimentTaskRepository experimentTasks;
+    @Autowired NourishmentFeelingRepository nourishmentFeelings;
 
     @Test
     void createsIsolatedDemoLibrariesAndResetsTheirCatalog() throws Exception {
@@ -99,6 +103,30 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
         assertThat(pinnedPractices.findById(practiceId)).isEmpty();
         assertThat(workSources.existsByRecordId(recordId)).isFalse();
         assertThat(works.countByUserId(session.userId())).isEqualTo(1);
+    }
+
+    @Test
+    void resetClearsTaskCardsAndFeelingsAfterDeletingTheirExperiments() throws Exception {
+        DemoSession session = start("writing");
+        long experimentId = createExperiment(session.token(), "任務牌清理測試");
+        String feelingBody = mvc.perform(post("/api/nourishment-feelings")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"好奇\",\"colorKey\":\"LAKE\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long feelingId = json.readTree(feelingBody).get("id").asLong();
+        String taskBody = mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"讀一頁書\"}"
+                                .formatted(experimentId, feelingId)))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        long taskId = json.readTree(taskBody).get("id").asLong();
+
+        reset(session.token());
+
+        assertThat(experimentTasks.findById(taskId)).isEmpty();
+        assertThat(nourishmentFeelings.findById(feelingId)).isEmpty();
     }
 
     @Test

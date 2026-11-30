@@ -148,6 +148,10 @@ const highlightLabel = (record: ExperimentRecordDto) => ({
       <div class="record-reader-heading"><h2>{{ record?.title || '探索紀錄' }}</h2></div>
     </template>
     <article v-if="record" ref="readingElement" class="record-reading" :class="{ 'record-reading--full-scroll': useFullReadingScroll }">
+      <div v-if="record.sourceTaskCard" class="source-task-context">
+        源自任務：<strong>{{ record.sourceTaskCard.title }}</strong>
+        <span>期待感受：{{ record.sourceTaskCard.nourishmentFeelingName }}</span>
+      </div>
       <div v-if="direction" ref="directionElement" class="direction-context">
         <span class="record-label"><strong>終點</strong>｜想達成的改變</span>
         <ExpandableText :content="direction" :lines="5" />
@@ -216,6 +220,8 @@ const highlightLabel = (record: ExperimentRecordDto) => ({
 
 <style scoped>
 .direction-context { margin-bottom: var(--space-md); padding-bottom: var(--space-sm); border-bottom: 1px solid var(--el-border-color-lighter); }
+.source-task-context { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); margin-bottom: var(--space-sm); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-sm); background: var(--surface-summary); color: var(--el-text-color-secondary); font-size: var(--type-meta); }
+.source-task-context strong { color: var(--el-text-color-regular); }
 .record-reading { display: flex; min-height: 0; flex: 1 1 auto; flex-direction: column; overflow: hidden; }
 .record-reading--full-scroll { overflow-y: auto; overscroll-behavior: contain; }
 .record-reading--full-scroll .record-text-scroll { flex: 0 0 auto; overflow: visible; }

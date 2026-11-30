@@ -1,0 +1,37 @@
+package com.echogallery.experiment;
+
+import java.time.ZonedDateTime;
+
+public record ExperimentTaskResponse(
+        Long id,
+        ExperimentSummary experiment,
+        FeelingSummary nourishmentFeeling,
+        String title,
+        String description,
+        ExperimentTaskStatus status,
+        int positiveCount,
+        int neutralCount,
+        int negativeCount,
+        long version,
+        ZonedDateTime createdAt,
+        ZonedDateTime updatedAt) {
+
+    public record ExperimentSummary(Long id, String title, boolean archived) {
+    }
+
+    public record FeelingSummary(
+            Long id, String name, NourishmentFeelingColor colorKey, boolean archived) {
+    }
+
+    static ExperimentTaskResponse from(ExperimentTaskCard task) {
+        return new ExperimentTaskResponse(
+                task.getId(),
+                new ExperimentSummary(task.getExperiment().getId(), task.getExperiment().getTitle(),
+                        task.getExperiment().isArchived()),
+                new FeelingSummary(task.getNourishmentFeeling().getId(), task.getNourishmentFeeling().getName(),
+                        task.getNourishmentFeeling().getColorKey(), task.getNourishmentFeeling().isArchived()),
+                task.getTitle(), task.getDescription(), task.getStatus(), task.getPositiveCount(),
+                task.getNeutralCount(), task.getNegativeCount(), task.getVersion(),
+                task.getCreatedAt(), task.getUpdatedAt());
+    }
+}

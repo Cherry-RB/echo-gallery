@@ -49,6 +49,7 @@ public class DemoSessionService {
     private final com.echogallery.experiment.ExperimentRepository experimentRepository;
     private final com.echogallery.work.CreativeWorkRepository workRepository;
     private final com.echogallery.cardtheme.CardThemeBoardService cardThemeBoardService;
+    private final com.echogallery.experiment.NourishmentFeelingService nourishmentFeelingService;
 
     @Transactional
     public AuthDto.AuthResponse create(String libraryKey) {
@@ -144,6 +145,7 @@ public class DemoSessionService {
         treasureLifecycle.clearOwner(user.getId());
         experimentRepository.deleteAll(experimentRepository.findAllByUserId(user.getId()));
         experimentRepository.flush();
+        nourishmentFeelingService.clearOwner(user.getId());
         for (Issue issue : issueRepository.findAllByUserId(user.getId())) {
             issueUpdateRepository.deleteByIssueId(issue.getId());
             issueCardRepository.deleteByIssueId(issue.getId());

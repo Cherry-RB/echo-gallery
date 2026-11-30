@@ -4,8 +4,10 @@ import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 const props = withDefaults(defineProps<{
   content: string
   lines?: number
+  inlineToggle?: boolean
 }>(), {
   lines: 6,
+  inlineToggle: false,
 })
 
 const contentElement = ref<HTMLElement>()
@@ -50,7 +52,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="expandable-text">
+  <div class="expandable-text" :class="{ 'inline-toggle': inlineToggle, expanded }">
     <el-tooltip :content="content" :disabled="expanded || !canExpand" :show-after="400" placement="top" popper-class="content-tooltip">
       <p
         ref="contentElement"
@@ -98,6 +100,11 @@ onBeforeUnmount(() => {
   font-size: var(--type-caption);
   cursor: pointer;
 }
+
+.inline-toggle:not(.expanded) { position: relative; }
+.inline-toggle:not(.expanded) .expandable-content { padding-right: 58px; }
+.inline-toggle:not(.expanded) .expand-button { position: absolute; right: 0; bottom: 0; margin: 0; padding-left: 6px; background: linear-gradient(90deg, transparent, var(--el-bg-color) 8px); }
+.inline-toggle.expanded .expand-button { margin-top: var(--space-2xs); }
 
 .expand-button:hover,
 .expand-button:focus-visible {

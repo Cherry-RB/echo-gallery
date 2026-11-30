@@ -1,4 +1,5 @@
 import type { CardContentRequest, PageResponse } from './card'
+import type { NourishmentFeelingColor } from './experimentTask'
 
 export type ExperimentThemeColor = 'LEAF' | 'LAKE' | 'AMBER' | 'LAVENDER' | 'CORAL' | 'MIST'
 export type ExplorationThreadStatus = 'NOT_STARTED' | 'IN_PROGRESS' | 'PAUSED' | 'CONCLUDED'
@@ -45,6 +46,12 @@ export interface ExperimentRecordDto {
   createdAt: string
   updatedAt: string
   topics: ExperimentTopicDto[]
+  sourceTaskCard: {
+    id: number
+    title: string
+    nourishmentFeelingName: string
+    nourishmentFeelingColor: NourishmentFeelingColor
+  } | null
 }
 
 export interface ExperimentRecordRequest {
@@ -56,6 +63,7 @@ export interface ExperimentRecordRequest {
   methodCandidate: boolean
   highlight: ExperimentRecordHighlight
   topicIds: number[]
+  sourceTaskCardId?: number | null
   requestId?: string
   expectedVersion?: number
 }

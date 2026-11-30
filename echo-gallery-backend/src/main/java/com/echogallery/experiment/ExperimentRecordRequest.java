@@ -17,6 +17,7 @@ public record ExperimentRecordRequest(
         boolean methodCandidate,
         ExperimentRecordDraft.Highlight highlight,
         @Size(max = 50) List<Long> topicIds,
+        Long sourceTaskCardId,
         UUID requestId,
         Long expectedVersion) {
 

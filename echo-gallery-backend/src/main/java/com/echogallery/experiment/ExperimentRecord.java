@@ -46,6 +46,11 @@ public class ExperimentRecord {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Experiment experiment;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "source_task_card_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
+    private ExperimentTaskCard sourceTaskCard;
+
     @Column(length = 255)
     private String title;
 
@@ -102,5 +107,9 @@ public class ExperimentRecord {
         understandingNode = value.understandingNode();
         methodCandidate = value.methodCandidate();
         highlight = value.highlight();
+    }
+
+    public void setSourceTaskCard(ExperimentTaskCard sourceTaskCard) {
+        this.sourceTaskCard = sourceTaskCard;
     }
 }
