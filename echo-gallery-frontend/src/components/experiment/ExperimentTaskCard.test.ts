@@ -1,5 +1,6 @@
 import { mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
+import { VueQueryPlugin } from '@tanstack/vue-query'
 import { describe, expect, it } from 'vitest'
 import ExperimentTaskCard from './ExperimentTaskCard.vue'
 import type { ExperimentTaskDto } from '../../types/experimentTask'
@@ -14,49 +15,57 @@ const task: ExperimentTaskDto = {
   positiveCount: 8,
   neutralCount: 2,
   negativeCount: 1,
+  recordCount: 3,
   version: 4,
   createdAt: '2026-11-29T01:00:00Z',
   updatedAt: '2026-11-29T02:00:00Z',
 }
 
 const global = {
-  plugins: [ElementPlus],
+  plugins: [ElementPlus, VueQueryPlugin],
   stubs: {
     RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
-    ElPopover: { props: ['visible'], emits: ['update:visible'], template: '<div><div @click="$emit(\'update:visible\', !visible)"><slot name="reference" /></div><div v-if="visible"><slot /></div></div>' },
+    AppDialog: { props: ['modelValue'], template: '<section v-if="modelValue"><slot /><slot name="footer" /></section>' },
+    ExperimentRecordReader: { template: '<div />' },
   },
 }
 
 describe('任務牌', () => {
-  it('以三個具名按鈕累積回饋，不把卡片變成待辦', async () => {
+  it('透過回饋彈窗以三個具名選項累積回饋', async () => {
     const wrapper = mount(ExperimentTaskCard, { props: { task }, global })
     expect(wrapper.find('.feedback-actions').exists()).toBe(false)
+
     await wrapper.get('.task-actions .task-record').trigger('click')
     const buttons = wrapper.findAll('.feedback-actions button')
-    expect(buttons.map(button => button.text())).toEqual(['有8', '說不上來2', '相反1'])
+    expect(buttons).toHaveLength(3)
     expect(wrapper.text()).toContain('這次符合預期嗎？')
+    expect(buttons[0]!.text()).toContain('有感到目標感受')
+    expect(buttons[0]!.text()).toContain('8')
+
     await buttons[0]!.trigger('click')
     expect(wrapper.emitted('feedback')).toEqual([[task, 'POSITIVE']])
-    expect(wrapper.text()).not.toContain('待完成')
   })
 
-  it('暫停任務透過查看回饋顯示摘要，不提供新增回饋', async () => {
+  it('暫停任務只可查看回饋，不能新增', async () => {
     const paused = { ...task, status: 'PAUSED' as const }
     const wrapper = mount(ExperimentTaskCard, { props: { task: paused }, global })
+
     await wrapper.get('.task-actions .task-record').trigger('click')
-    expect(wrapper.find('.feedback-actions').exists()).toBe(false)
-    expect(wrapper.get('.feedback-summary').text()).toContain('有感到 8')
+    const buttons = wrapper.findAll('.feedback-actions button')
+    expect(buttons).toHaveLength(3)
+    expect(buttons.every(button => button.attributes('disabled') !== undefined)).toBe(true)
     expect(wrapper.text()).toContain('暫停')
   })
 
-  it('最近一次回饋以實心圖示表示，再點同一選項會請求收回', async () => {
+  it('再次點選當次回饋會要求收回，並保留獨立的紀錄入口', async () => {
     const wrapper = mount(ExperimentTaskCard, { props: { task, recentFeedback: 'POSITIVE' }, global })
+
     await wrapper.get('.task-actions .task-record').trigger('click')
     const buttons = wrapper.findAll('.feedback-actions button')
     expect(buttons[0]!.attributes('aria-pressed')).toBe('true')
-    expect(wrapper.find('.feedback-hint').exists()).toBe(false)
     await buttons[0]!.trigger('click')
     expect(wrapper.emitted('undoFeedback')).toEqual([[task]])
+
     await wrapper.findAll('.task-actions .task-record')[1]!.trigger('click')
     expect(wrapper.emitted('record')).toEqual([[task]])
   })

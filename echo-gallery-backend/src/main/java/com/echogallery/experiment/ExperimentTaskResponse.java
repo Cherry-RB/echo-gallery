@@ -12,6 +12,7 @@ public record ExperimentTaskResponse(
         int positiveCount,
         int neutralCount,
         int negativeCount,
+        long recordCount,
         long version,
         ZonedDateTime createdAt,
         ZonedDateTime updatedAt) {
@@ -23,7 +24,7 @@ public record ExperimentTaskResponse(
             Long id, String name, NourishmentFeelingColor colorKey, boolean archived) {
     }
 
-    static ExperimentTaskResponse from(ExperimentTaskCard task) {
+    static ExperimentTaskResponse from(ExperimentTaskCard task, long recordCount) {
         return new ExperimentTaskResponse(
                 task.getId(),
                 new ExperimentSummary(task.getExperiment().getId(), task.getExperiment().getTitle(),
@@ -31,7 +32,7 @@ public record ExperimentTaskResponse(
                 new FeelingSummary(task.getNourishmentFeeling().getId(), task.getNourishmentFeeling().getName(),
                         task.getNourishmentFeeling().getColorKey(), task.getNourishmentFeeling().isArchived()),
                 task.getTitle(), task.getDescription(), task.getStatus(), task.getPositiveCount(),
-                task.getNeutralCount(), task.getNegativeCount(), task.getVersion(),
+                task.getNeutralCount(), task.getNegativeCount(), recordCount, task.getVersion(),
                 task.getCreatedAt(), task.getUpdatedAt());
     }
 }

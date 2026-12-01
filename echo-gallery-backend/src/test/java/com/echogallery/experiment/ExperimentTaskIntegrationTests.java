@@ -194,6 +194,42 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
                 .andExpect(status().isBadRequest());
     }
 
+    @Test
+    void listsOnlyRecordsCreatedFromTheRequestedTask() throws Exception {
+        String owner = register("task-record-list-owner");
+        String stranger = register("task-record-list-stranger");
+        long feelingId = createFeeling(owner, "平靜", "LAKE");
+        long experimentId = createExperiment(owner, "任務紀錄統計");
+        long taskId = createTask(owner, experimentId, feelingId, "閱讀一章");
+        long otherTaskId = createTask(owner, experimentId, feelingId, "散步十分鐘");
+
+        mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"content\":\"任務一的紀錄\",\"recordedOn\":\"2026-12-01\","
+                                + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
+                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}")
+                                        .formatted(taskId, UUID.randomUUID())))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(("{\"content\":\"另一任務的紀錄\",\"recordedOn\":\"2026-12-02\","
+                                + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
+                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}")
+                                        .formatted(otherTaskId, UUID.randomUUID())))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/experiment-tasks/{id}/records", taskId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].content").value("任務一的紀錄"));
+        mvc.perform(get("/api/experiment-tasks/{id}/records", taskId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(stranger)))
+                .andExpect(status().isNotFound());
+    }
+
     private String register(String username) throws Exception {
         String body = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(

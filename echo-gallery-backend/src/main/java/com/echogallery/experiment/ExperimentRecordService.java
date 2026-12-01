@@ -83,6 +83,21 @@ public class ExperimentRecordService {
                 .values().stream().limit(3).toList();
     }
 
+    @Transactional(readOnly = true)
+    public PageResponse<ExperimentRecordResponse> listBySourceTask(Long taskId, int requestedPage, int requestedSize) {
+        experimentTasks.getOwnedTask(taskId);
+        int page = Math.max(0, requestedPage);
+        int size = Math.max(1, Math.min(requestedSize, MAX_PAGE_SIZE));
+        var result = records.findBySourceTaskCardIdAndExperimentUserIdOrderByRecordedOnDescIdDesc(
+                taskId, owner(), PageRequest.of(page, size));
+        var topicsByRecordId = recordTopics.findByRecordIdIn(result.getContent().stream().map(ExperimentRecord::getId).toList()).stream()
+                .collect(java.util.stream.Collectors.groupingBy(link -> link.getRecord().getId(),
+                        java.util.stream.Collectors.mapping(link -> ExperimentOrganizationResponses.Topic.from(link.getTopic()), java.util.stream.Collectors.toList())));
+        return new PageResponse<>(result.getContent().stream().map(record -> ExperimentRecordResponse.from(record,
+                topicsByRecordId.getOrDefault(record.getId(), java.util.List.of()))).toList(), page, size,
+                result.getTotalElements(), result.getTotalPages());
+    }
+
     @Transactional
     public ExperimentRecordResponse create(Long experimentId, ExperimentRecordRequest request) {
         var draft = request.draft();

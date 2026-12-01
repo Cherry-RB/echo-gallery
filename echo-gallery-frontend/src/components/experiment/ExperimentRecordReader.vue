@@ -10,7 +10,7 @@ import type { ExperimentRecordDto, ExperimentRecordReferenceDto, ExperimentTopic
 import type { CardDto } from '../../types/card'
 import { formatDate } from '../../utils/formatDate'
 
-const props = defineProps<{ modelValue: boolean; record: ExperimentRecordDto | null; experimentId?: number; direction?: string | null }>()
+const props = withDefaults(defineProps<{ modelValue: boolean; record: ExperimentRecordDto | null; experimentId?: number; direction?: string | null; editable?: boolean }>(), { editable: true })
 const emit = defineEmits<{ 'update:modelValue': [value: boolean]; edit: []; changed: [] }>()
 const topicOptions = ref<ExperimentTopicDto[]>([])
 const assignedTopics = ref<ExperimentTopicDto[]>([])
@@ -197,7 +197,7 @@ const highlightLabel = (record: ExperimentRecordDto) => ({
       </section>
       <dl class="record-timestamps"><div><dt>紀錄</dt><dd><time :datetime="record.recordedOn">{{ record.recordedOn }}</time></dd></div><div class="record-system-timestamps"><div><dt>建立</dt><dd>{{ formatDate(record.createdAt) }}</dd></div><div><dt>更新</dt><dd>{{ formatDate(record.updatedAt) }}</dd></div></div></dl>
     </article>
-    <template #footer="{ requestClose }"><el-button :disabled="busy" @click="requestClose">關閉</el-button><el-button v-if="record" type="primary" :disabled="busy" @click="emit('edit')">編輯紀錄</el-button></template>
+    <template #footer="{ requestClose }"><el-button :disabled="busy" @click="requestClose">關閉</el-button><el-button v-if="record && editable" type="primary" :disabled="busy" @click="emit('edit')">編輯紀錄</el-button></template>
   </AppDialog>
   <AppDialog v-model="topicsVisible" title="設定主題" pattern="compact-form" width="min(520px, calc(100vw - 32px))" :draft="selectedTopicIds" :busy="savingTopics" scroll-body>
     <el-input v-model="topicSearch" clearable placeholder="搜尋主題" aria-label="搜尋可選主題" />

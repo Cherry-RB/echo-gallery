@@ -1,10 +1,17 @@
 <script setup lang="ts">
 import AppDialog from '../AppDialog.vue'
-defineProps<{ modelValue: boolean; title: string; description: string }>()
+withDefaults(defineProps<{
+  modelValue: boolean
+  title: string
+  description: string
+  width?: string
+}>(), {
+  width: 'min(760px, calc(100vw - 32px))',
+})
 const emit = defineEmits<{ 'update:modelValue': [boolean] }>()
 </script>
 <template>
-  <AppDialog :model-value="modelValue" :title="title" width="min(760px, calc(100vw - 32px))" scroll-body @update:model-value="emit('update:modelValue', $event)">
+  <AppDialog :model-value="modelValue" :title="title" :width="width" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <header class="history-toolbar"><p class="app-dialog-intro">{{ description }}</p><div v-if="$slots.actions" class="history-actions"><slot name="actions" /></div></header>
     <slot />
     <template #footer><slot name="footer"><el-button @click="emit('update:modelValue', false)">關閉</el-button></slot></template>

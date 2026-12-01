@@ -23,6 +23,9 @@ public interface ExperimentRecordRepository extends JpaRepository<ExperimentReco
     Page<ExperimentRecord> findByExperimentIdAndExperimentUserIdAndPracticeTextIsNotNullOrderByCreatedAtDescIdDesc(
             Long experimentId, Long userId, Pageable pageable);
 
+    Page<ExperimentRecord> findBySourceTaskCardIdAndExperimentUserIdOrderByRecordedOnDescIdDesc(
+            Long sourceTaskCardId, Long userId, Pageable pageable);
+
     java.util.List<ExperimentRecord> findByExperimentIdInOrderByRecordedOnDescIdDesc(Collection<Long> experimentIds);
 
     @Query("select r from ExperimentRecord r where r.experiment.id = :experimentId and r.experiment.user.id = :userId " +
@@ -46,8 +49,16 @@ public interface ExperimentRecordRepository extends JpaRepository<ExperimentReco
 
     interface RecordCount { Long getExperimentId(); Long getRecordCount(); }
 
+    interface TaskRecordCount { Long getTaskId(); Long getRecordCount(); }
+
     @Query("select r.experiment.id as experimentId, count(r) as recordCount from ExperimentRecord r where r.experiment.id in :ids group by r.experiment.id")
     java.util.List<RecordCount> countByExperimentIds(@Param("ids") Collection<Long> ids);
+
+    @Query("select r.sourceTaskCard.id as taskId, count(r) as recordCount from ExperimentRecord r "
+            + "where r.sourceTaskCard.id in :taskIds group by r.sourceTaskCard.id")
+    java.util.List<TaskRecordCount> countBySourceTaskCardIds(@Param("taskIds") Collection<Long> taskIds);
+
+    long countBySourceTaskCardId(Long sourceTaskCardId);
 
     long countByExperimentId(Long experimentId);
 

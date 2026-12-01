@@ -18,6 +18,7 @@ public class ExperimentTaskService {
     private static final int MAX_PAGE_SIZE = 50;
 
     private final ExperimentTaskRepository tasks;
+    private final ExperimentRecordRepository records;
     private final ExperimentRepository experiments;
     private final NourishmentFeelingRepository feelings;
 
@@ -53,7 +54,7 @@ public class ExperimentTaskService {
         NourishmentFeeling feeling = selectableFeeling(request.nourishmentFeelingId(), userId);
         ExperimentTaskCard created = new ExperimentTaskCard(
                 experiment, feeling, normalizedTitle(request.title()), normalizedDescription(request.description()));
-        return ExperimentTaskResponse.from(tasks.saveAndFlush(created));
+        return response(tasks.saveAndFlush(created));
     }
 
     @Transactional
@@ -69,7 +70,7 @@ public class ExperimentTaskService {
         }
         task.update(feeling, normalizedTitle(request.title()), normalizedDescription(request.description()));
         tasks.flush();
-        return ExperimentTaskResponse.from(task);
+        return response(task);
     }
 
     @Transactional
@@ -78,7 +79,7 @@ public class ExperimentTaskService {
         requireVersion(task, request.expectedVersion());
         task.changeStatus(request.status());
         tasks.flush();
-        return ExperimentTaskResponse.from(task);
+        return response(task);
     }
 
     @Transactional
@@ -100,7 +101,7 @@ public class ExperimentTaskService {
         }
         task.recordFeedback(request.outcome());
         tasks.flush();
-        return ExperimentTaskResponse.from(task);
+        return response(task);
     }
 
     @Transactional
@@ -111,7 +112,7 @@ public class ExperimentTaskService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "目前沒有可復原的回饋");
         }
         tasks.flush();
-        return ExperimentTaskResponse.from(task);
+        return response(task);
     }
 
     @Transactional(readOnly = true)
@@ -121,10 +122,26 @@ public class ExperimentTaskService {
                         HttpStatus.BAD_REQUEST, "來源任務不存在或不屬於目前實驗"));
     }
 
+    @Transactional(readOnly = true)
+    public ExperimentTaskCard getOwnedTask(Long id) {
+        return tasks.findByIdAndExperimentUserId(id, owner()).orElseThrow(this::missing);
+    }
+
     private PageResponse<ExperimentTaskResponse> pageResponse(
             org.springframework.data.domain.Page<ExperimentTaskCard> result, int page, int size) {
-        return new PageResponse<>(result.getContent().stream().map(ExperimentTaskResponse::from).toList(),
+        var taskIds = result.getContent().stream().map(ExperimentTaskCard::getId).toList();
+        var recordCounts = taskIds.isEmpty()
+                ? java.util.Map.<Long, Long>of()
+                : records.countBySourceTaskCardIds(taskIds).stream()
+                        .collect(java.util.stream.Collectors.toMap(ExperimentRecordRepository.TaskRecordCount::getTaskId,
+                                ExperimentRecordRepository.TaskRecordCount::getRecordCount));
+        return new PageResponse<>(result.getContent().stream().map(task -> ExperimentTaskResponse.from(task,
+                recordCounts.getOrDefault(task.getId(), 0L))).toList(),
                 page, size, result.getTotalElements(), result.getTotalPages());
+    }
+
+    private ExperimentTaskResponse response(ExperimentTaskCard task) {
+        return ExperimentTaskResponse.from(task, records.countBySourceTaskCardId(task.getId()));
     }
 
     private PageRequest pageRequest(int page, int size) {

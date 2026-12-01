@@ -32,6 +32,7 @@ export interface ExperimentTaskDto {
   positiveCount: number
   neutralCount: number
   negativeCount: number
+  recordCount: number
   version: number
   createdAt: string
   updatedAt: string

@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class ExperimentTaskController {
 
     private final ExperimentTaskService service;
+    private final ExperimentRecordService recordService;
 
     @GetMapping("/experiment-tasks")
     public ResponseEntity<PageResponse<ExperimentTaskResponse>> listGlobal(
@@ -42,6 +43,14 @@ public class ExperimentTaskController {
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
         return ResponseEntity.ok(service.listByExperiment(experimentId, feelingId, status, page, size));
+    }
+
+    @GetMapping("/experiment-tasks/{id}/records")
+    public ResponseEntity<PageResponse<ExperimentRecordResponse>> listSourceRecords(
+            @PathVariable("id") Long id,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "3") int size) {
+        return ResponseEntity.ok(recordService.listBySourceTask(id, page, size));
     }
 
     @PostMapping("/experiment-tasks")

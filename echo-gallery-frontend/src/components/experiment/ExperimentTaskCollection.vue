@@ -166,6 +166,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
     await experimentApi.createRecord(task.experiment.id, { ...value, sourceTaskCardId: task.id, requestId: createAttempt.requestId })
     await Promise.all([
       client.invalidateQueries({ queryKey: ['experiment-records', task.experiment.id] }),
+      client.invalidateQueries({ queryKey: ['experiment-task-records', task.id] }),
       client.invalidateQueries({ queryKey: ['experiment', task.experiment.id] }),
       client.invalidateQueries({ queryKey: ['experiments'] }),
     ])

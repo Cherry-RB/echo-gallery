@@ -6,6 +6,8 @@ import type {
   ExperimentTaskStatus,
   ExperimentTaskUpdateRequest,
 } from '../../types/experimentTask'
+import type { ExperimentRecordDto } from '../../types/experiment'
+import type { PageResponse } from '../../types/card'
 import request from './request'
 
 type TaskFilters = {
@@ -40,5 +42,8 @@ export const experimentTaskApi = {
   },
   undoFeedback(id: number, outcome: ExperimentTaskOutcome, expectedVersion: number): Promise<ExperimentTaskDto> {
     return request({ url: `/experiment-tasks/${id}/feedback/undo`, method: 'POST', data: { outcome, expectedVersion } })
+  },
+  listSourceRecords(id: number, page = 0, size = 3): Promise<PageResponse<ExperimentRecordDto>> {
+    return request({ url: `/experiment-tasks/${id}/records`, method: 'GET', params: { page, size } })
   },
 }
