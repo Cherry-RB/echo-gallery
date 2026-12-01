@@ -68,6 +68,17 @@ const command = (value: string) => {
         <span class="task-feeling-badge" :title="task.nourishmentFeeling.name"><NourishmentFeelingBadge :name="task.nourishmentFeeling.name" :color="task.nourishmentFeeling.colorKey" :archived="task.nourishmentFeeling.archived" /></span>
         <span v-if="task.status !== 'ACTIVE'" class="task-status">{{ statusLabel(task.status) }}</span>
       </div>
+      <RouterLink v-if="showExperiment" class="task-experiment" :to="`/experiments/${task.experiment.id}`">
+        來自：{{ task.experiment.title }}
+      </RouterLink>
+    </header>
+
+    <div class="task-content">
+      <h3>{{ task.title }}</h3>
+      <ExpandableText v-if="task.description" class="task-description" :content="task.description" :lines="3" />
+    </div>
+
+    <footer class="task-footer">
       <div class="task-actions">
         <div class="task-action-group">
           <button type="button" class="task-record task-feedback-trigger" @click="feedbackVisible = true">
@@ -78,18 +89,6 @@ const command = (value: string) => {
         <el-button v-if="task.status === 'ACTIVE' && !readOnly" class="task-record" link type="primary" size="small" @click="emit('record', task)">＋紀錄</el-button>
         <RecordHistoryTrigger count-only label="探索紀錄" :count="task.recordCount" @click="recordHistoryVisible = true" />
       </div>
-    </header>
-
-    <div class="task-content">
-      <h3>{{ task.title }}</h3>
-      <ExpandableText v-if="task.description" class="task-description" :content="task.description" :lines="3" />
-    </div>
-
-    <footer class="task-footer">
-      <RouterLink v-if="showExperiment" class="task-experiment" :to="`/experiments/${task.experiment.id}`">
-        來自：{{ task.experiment.title }}
-      </RouterLink>
-      <span v-else />
       <el-dropdown v-if="!readOnly" trigger="click" @command="command">
         <el-button text circle :icon="MoreFilled" :aria-label="`${task.title} 的更多操作`" />
         <template #dropdown>
@@ -129,16 +128,16 @@ const command = (value: string) => {
 </template>
 
 <style scoped>
-.task-card { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; padding: var(--space-sm); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-md); background: var(--el-bg-color); box-shadow: var(--shadow-xs); }
+.task-card { container-type: inline-size; display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; padding: var(--space-sm); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-md); background: var(--el-bg-color); box-shadow: var(--shadow-xs); }
 .task-card-header, .task-feeling, .task-actions, .task-action-group { display: flex; align-items: center; gap: var(--space-xs); }
-.task-card-header { justify-content: space-between; min-width: 0; flex-wrap: wrap; }
+.task-card-header { justify-content: space-between; min-width: 0; }
 .task-feeling { flex: 1 1 90px; }
 .task-feeling-badge { min-width: 0; max-width: 140px; }
 .task-feeling :deep(.feeling-badge) { min-width: 0; }
 .task-feeling :deep(.el-tag__content) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-feeling { min-width: 0; color: var(--el-text-color-regular); font-size: var(--type-caption); }
 .task-feeling > span:first-child { flex: 0 0 auto; font-weight: var(--weight-medium); }
-.task-actions { flex: 0 0 auto; margin-left: auto; gap: 2px; }
+.task-actions { flex: 0 1 auto; min-width: 0; gap: 2px; }
 .task-actions :deep(.el-button + .el-button) { margin-left: 0; }
 .task-record { min-height: 28px; padding-inline: 6px; font-size: var(--type-secondary); }
 .task-action-group { gap: 2px; }
@@ -150,7 +149,7 @@ const command = (value: string) => {
 .task-content h3 { margin: 0; color: var(--el-text-color-primary); font-size: var(--type-card-title); font-weight: var(--weight-semibold); line-height: var(--leading-card-title); overflow-wrap: anywhere; }
 .task-description { margin-top: 2px; color: var(--el-text-color-regular); font-size: var(--type-secondary); line-height: var(--leading-ui); }
 .task-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xs); min-height: 28px; }
-.task-experiment { width: fit-content; max-width: calc(100% - 32px); overflow-wrap: anywhere; color: var(--el-text-color-secondary); font-size: var(--type-meta); text-decoration: none; }
+.task-experiment { flex: 0 1 auto; min-width: 0; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--el-text-color-secondary); font-size: var(--type-meta); text-decoration: none; }
 .task-footer :deep(.el-button) { flex: 0 0 auto; }
 .task-experiment:hover, .task-experiment:focus-visible { color: var(--el-color-primary); text-decoration: underline; }
 .task-experiment:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: 2px; }
