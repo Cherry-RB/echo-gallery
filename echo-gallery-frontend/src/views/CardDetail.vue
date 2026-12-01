@@ -48,6 +48,17 @@ const goBack = () => {
   }
   // 沒有紀錄（重新整理 / 外部連結進入）→ 退回到 query 記錄的來源看板，沒有就給預設值
   const fallbackBoard = (route.query.from as string) || 'all';
+  if (fallbackBoard === 'wander') {
+    const session = typeof route.query.session === 'string' ? route.query.session : undefined;
+    const scope = route.query.scope === 'theme' ? 'theme' : 'all';
+    const themeBoardId = typeof route.query.themeBoardId === 'string' ? route.query.themeBoardId : undefined;
+    router.push({
+      name: 'CardWanderReader',
+      params: { id: props.id },
+      query: { scope, ...(themeBoardId ? { themeBoardId } : {}), from: 'all-cards', ...(session ? { session } : {}) },
+    });
+    return;
+  }
   if (fallbackBoard === 'goal') {
     router.push('/board/goals');
     return;

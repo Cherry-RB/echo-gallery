@@ -66,6 +66,13 @@ const routes = [
       props: true
     },
     {
+      path: 'board/read/:id',
+      name: 'CardWanderReader',
+      meta: { layout: 'detail' },
+      component: () => import('../views/boards/CardWanderReader.vue'),
+      props: true,
+    },
+    {
       path: 'board/today', // 今日看板
       name: 'TodayBoard',
       component: () => import('../views/boards/TodayBoard.vue')

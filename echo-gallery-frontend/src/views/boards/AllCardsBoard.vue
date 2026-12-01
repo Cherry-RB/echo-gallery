@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { Setting } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
 import BoardFlex from '../../components/Board-Flex.vue'
 import CardThemeBoardManagerDialog from '../../components/card-theme/CardThemeBoardManagerDialog.vue'
 import { useCardThemeBoards } from '../../utils/composables/useCardThemeBoards'
+import { createWanderSessionId, useCardWanderSession } from '../../utils/composables/useCardWanderSession'
 import {
   queryForCardThemeBoard,
   resolveCardThemeBoardNavigation,
@@ -25,6 +27,7 @@ const router = useRouter()
 const themes = useCardThemeBoards()
 const managerVisible = ref(false)
 const randomSessionKey = ref(0)
+const isStartingWander = ref(false)
 
 const navigation = computed(() =>
   resolveCardThemeBoardNavigation(route.query, themes.data.value ?? []),
@@ -120,6 +123,33 @@ function handleViewChange(value: CardLibraryView) {
     query: queryForCardThemeBoard(selectedThemeValue.value, value),
   })
 }
+
+async function startWander() {
+  isStartingWander.value = true
+  try {
+    const sessionId = createWanderSessionId()
+    const wander = useCardWanderSession(sessionId)
+    const cardId = await wander.start(selectedTheme.value ? 'theme' : 'all', selectedTheme.value?.id)
+    if (!cardId) {
+      ElMessage.info(wander.error.value || (selectedTheme.value
+        ? `「${selectedTheme.value.name}」目前沒有可漫遊的未封存卡片。`
+        : '目前沒有可漫遊的未封存卡片。'))
+      return
+    }
+    await router.push({
+      name: 'CardWanderReader',
+      params: { id: cardId },
+      query: {
+        scope: selectedTheme.value ? 'theme' : 'all',
+        ...(selectedTheme.value ? { themeBoardId: String(selectedTheme.value.id) } : {}),
+        from: 'all-cards',
+        session: sessionId,
+      },
+    })
+  } finally {
+    isStartingWander.value = false
+  }
+}
 </script>
 
 <template>
@@ -165,6 +195,7 @@ function handleViewChange(value: CardLibraryView) {
             />
           </el-select>
         </div>
+        <el-button type="primary" plain :loading="isStartingWander" @click="startWander">隨機漫遊</el-button>
       </div>
     </template>
   </BoardFlex>
