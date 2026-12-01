@@ -60,7 +60,7 @@ const command = (value: string) => {
 
     <div class="task-content">
       <h3>{{ task.title }}</h3>
-      <ExpandableText v-if="task.description" class="task-description" :content="task.description" :lines="2" inline-toggle />
+      <ExpandableText v-if="task.description" class="task-description" :content="task.description" :lines="3" />
     </div>
 
     <RouterLink v-if="showExperiment" class="task-experiment" :to="`/experiments/${task.experiment.id}`">
@@ -85,9 +85,8 @@ const command = (value: string) => {
 .task-card { display: flex; flex-direction: column; gap: var(--space-xs); min-width: 0; padding: var(--space-sm); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-md); background: var(--el-bg-color); box-shadow: var(--shadow-xs); }
 .task-card-header, .task-feeling, .task-actions { display: flex; align-items: center; gap: var(--space-xs); }
 .task-card-header { justify-content: space-between; min-width: 0; }
-.task-feeling { min-width: 0; color: var(--el-text-color-secondary); font-size: var(--type-meta); }
-.task-feeling > span:first-child { flex: 0 0 auto; }
-.task-feeling :deep(.feeling-badge) { font-weight: var(--weight-semibold); }
+.task-feeling { min-width: 0; color: var(--el-text-color-regular); font-size: var(--type-caption); }
+.task-feeling > span:first-child { flex: 0 0 auto; font-weight: var(--weight-medium); }
 .task-actions { flex: 0 0 auto; }
 .task-record { min-height: 28px; padding-inline: 6px; font-size: var(--type-secondary); }
 .task-status { padding: 4px 8px; border-radius: 999px; background: var(--el-fill-color); color: var(--el-text-color-secondary); font-size: var(--type-meta); }

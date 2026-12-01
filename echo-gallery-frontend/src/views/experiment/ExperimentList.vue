@@ -109,11 +109,11 @@ const submit = () => {
 <template>
   <section class="experiment-list-page app-list-page app-page app-page--workspace">
     <PageHeader title="實驗場" description="每個尚未解答的問題，都值得一次嘗試。收集線索、留下發現，看看事情會如何發展。">
+      <template #titleSuffix><ExperimentModuleNav /></template>
       <template #actions>
         <el-button type="primary" :icon="Plus" @click="openCreate">建立實驗主題</el-button>
       </template>
     </PageHeader>
-    <ExperimentModuleNav />
 
     <div class="experiment-dashboard app-workspace">
       <div class="experiment-list-toolbar app-toolbar">

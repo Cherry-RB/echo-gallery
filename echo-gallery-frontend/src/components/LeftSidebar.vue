@@ -41,14 +41,19 @@ const menuItems = [
   { name: '目標看板', path: '/board/goals', icon: Flag },
   { name: '今日回流', path: '/board/today', icon: Calendar },
   { name: '全部卡片', path: '/board/all', icon: Postcard },
-  { name: '實驗場', path: '/experiments', icon: Aim },
+  { name: '實驗場', path: '/experiments/tasks', icon: Aim },
   { name: '創作台', path: '/works', icon: MessageBox },
   { name: '展覽館', path: '/treasures', icon: Trophy },
   { name: '標籤管理', path: '/center/tag', icon: CollectionTag },
   { name: '卡片查詢', path: '/search', icon: Search },
 ]
 
-const activeMenu = computed(() => route.path.startsWith('/goals') ? '/board/goals' : route.path.startsWith('/works/') ? '/works' : route.path)
+const activeMenu = computed(() => {
+  if (route.path.startsWith('/goals')) return '/board/goals'
+  if (route.path.startsWith('/works/')) return '/works'
+  if (route.path.startsWith('/experiments')) return '/experiments/tasks'
+  return route.path
+})
 
 const openQuickCreate = () => {
   if (!isAuthenticated.value) {
