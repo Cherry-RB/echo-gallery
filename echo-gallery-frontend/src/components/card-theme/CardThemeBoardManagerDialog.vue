@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { MoreFilled, Plus } from '@element-plus/icons-vue'
-import { computed, nextTick, reactive, ref, watch } from 'vue'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { MoreFilled, Plus, Search } from '@element-plus/icons-vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppDialog from '../AppDialog.vue'
-import PickerOption from '../ui/PickerOption.vue'
 import { cardThemeBoardApi } from '../../utils/api/cardThemeBoardApi'
 import { cardThemeBoardQueryKey, useCardThemeBoards } from '../../utils/composables/useCardThemeBoards'
 import { tagApi } from '../../utils/api/tagApi'
@@ -27,8 +26,6 @@ const tagSearch = ref('')
 const debouncedTagSearch = ref('')
 const tagPage = ref(0)
 const reordering = ref(false)
-const showingTagSearch = ref(false)
-const showingAllCommonTags = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const editor = reactive<{ name: string; tagMode: CardThemeBoardTagMode; makeDefault: boolean }>({
@@ -47,10 +44,15 @@ watch(tagSearch, value => {
   searchTimer = setTimeout(() => { debouncedTagSearch.value = value.trim() }, 200)
 })
 
+onBeforeUnmount(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
+
 const tagResults = useQuery({
   queryKey: computed(() => ['tags', 'theme-board-picker', debouncedTagSearch.value, tagPage.value]),
   queryFn: () => tagApi.getTags(debouncedTagSearch.value, tagPage.value, 20),
   enabled: computed(() => props.modelValue && mode.value === 'editor'),
+  placeholderData: keepPreviousData,
 })
 
 watch(() => tagResults.data.value?.content, tags => {
@@ -62,12 +64,6 @@ watch(() => tagResults.data.value?.content, tags => {
 const selectedTagList = computed(() => Object.values(selectedTags.value)
   .sort((left, right) => left.name.localeCompare(right.name, 'zh-Hant')))
 const candidateTags = computed(() => tagResults.data.value?.content ?? [])
-const visibleCandidateTags = computed(() => {
-  if (tagSearch.value.trim() || showingAllCommonTags.value) return candidateTags.value
-  return candidateTags.value.slice(0, 8)
-})
-const canShowMoreCommonTags = computed(() => !tagSearch.value.trim()
-  && (candidateTags.value.length > 8 || (tagResults.data.value?.totalPages ?? 0) > 1))
 const editorOpen = computed(() => mode.value === 'editor')
 const editorDraft = computed(() => editorOpen.value
   ? { id: editingId.value, name: editor.name, tagMode: editor.tagMode, makeDefault: editor.makeDefault, tagIds: selectedTagList.value.map(tag => tag.id) }
@@ -130,8 +126,6 @@ function initializeEditor(theme: CardThemeBoard | null) {
   tagSearch.value = ''
   debouncedTagSearch.value = ''
   tagPage.value = 0
-  showingTagSearch.value = false
-  showingAllCommonTags.value = false
   mode.value = 'editor'
   void nextTick(() => {
     draftBaseline.value = currentDraftSnapshot()
@@ -155,13 +149,6 @@ function resetEditor() {
   draftBaseline.value = ''
   tagSearch.value = ''
   debouncedTagSearch.value = ''
-  showingTagSearch.value = false
-  showingAllCommonTags.value = false
-}
-
-function toggleTagSearch() {
-  showingTagSearch.value = !showingTagSearch.value
-  if (!showingTagSearch.value) tagSearch.value = ''
 }
 
 function toggleTag(tag: TagDto) {
@@ -176,6 +163,10 @@ function removeSelectedTag(id: number) {
   const next = { ...selectedTags.value }
   delete next[id]
   selectedTags.value = next
+}
+
+function clearSelectedTags() {
+  selectedTags.value = {}
 }
 
 function handleNameInput() { nameMode.value = 'manual' }
@@ -292,18 +283,34 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
       <div class="editor-heading"><el-button text class="back-button" @click="returnToDirectory">← 主題看板</el-button><p class="dialog-intro">設定哪些標籤共同構成這個主題範圍。</p></div>
       <el-form class="theme-form" label-position="top" @submit.prevent="canSave && save.mutate()">
         <el-form-item label="標籤" required>
-          <div class="tag-picker-header"><strong>{{ tagSearch.trim() ? '搜尋結果' : '常用標籤' }}</strong><div class="tag-picker-actions"><el-button v-if="canShowMoreCommonTags" text size="small" @click="showingAllCommonTags = !showingAllCommonTags">{{ showingAllCommonTags ? '收起' : '顯示更多' }}</el-button><el-button text size="small" @click="toggleTagSearch">{{ showingTagSearch ? '收起搜尋' : '找其他標籤' }}</el-button></div></div>
-          <el-input v-if="showingTagSearch" v-model="tagSearch" clearable placeholder="輸入標籤名稱" class="tag-search" />
+          <el-input v-model="tagSearch" clearable :prefix-icon="Search" placeholder="搜尋標籤名稱..." class="tag-search" />
+          <div class="selected-tags" aria-label="已選擇標籤">
+            <div class="selected-tags-heading">
+              <span class="selection-label">{{ selectedTagList.length ? `已選 ${selectedTagList.length} 個` : '尚未選擇標籤' }}</span>
+              <el-button v-if="selectedTagList.length" text type="primary" size="small" @click="clearSelectedTags">清除全部</el-button>
+            </div>
+            <div v-if="selectedTagList.length" class="selected-tag-list">
+              <el-tag v-for="tag in selectedTagList" :key="tag.id" closable @close="removeSelectedTag(tag.id)">{{ tag.name }}</el-tag>
+            </div>
+          </div>
+          <div class="tag-results-heading">
+            <strong>{{ debouncedTagSearch ? '搜尋結果' : '可選標籤' }}</strong>
+            <span v-if="tagResults.data.value">共 {{ tagResults.data.value.totalElements }} 個</span>
+          </div>
           <div v-if="tagResults.isPending.value" class="tag-state">正在載入標籤…</div>
           <div v-else-if="tagResults.isError.value" class="tag-state">無法載入標籤，請調整搜尋後重試。</div>
           <template v-else>
             <div class="tag-results">
-              <PickerOption v-for="tag in visibleCandidateTags" :key="tag.id" :selected="Boolean(selectedTags[tag.id])" :multiple="true" :title="tag.name" @select="toggleTag(tag)">目前有 {{ tag.cardCount }} 張未封存卡片</PickerOption>
-              <p v-if="!candidateTags.length" class="dialog-hint"><template v-if="tagSearch.trim()">沒有符合「{{ tagSearch.trim() }}」的標籤。</template><template v-else>目前還沒有可選標籤。</template></p>
+              <div v-for="tag in candidateTags" :key="tag.id" class="tag-option-row" :class="{ selected: Boolean(selectedTags[tag.id]) }">
+                <el-checkbox :model-value="Boolean(selectedTags[tag.id])" class="tag-checkbox" @change="toggleTag(tag)">
+                  <span class="tag-name">#{{ tag.name }}</span>
+                  <span class="tag-count">({{ tag.cardCount }})</span>
+                </el-checkbox>
+              </div>
+              <p v-if="!candidateTags.length" class="dialog-hint"><template v-if="debouncedTagSearch">沒有符合「{{ debouncedTagSearch }}」的標籤。</template><template v-else>目前還沒有可選標籤。</template></p>
             </div>
           </template>
-          <el-pagination v-if="(tagSearch.trim() || showingAllCommonTags) && (tagResults.data.value?.totalPages ?? 0) > 1" small background layout="prev, pager, next" :current-page="tagPage + 1" :page-count="tagResults.data.value?.totalPages ?? 0" @current-change="(page: number) => tagPage = page - 1" />
-          <div v-if="selectedTagList.length" class="selected-tags" aria-label="已選擇標籤"><span class="selection-label">已選 {{ selectedTagList.length }}</span><el-tag v-for="tag in selectedTagList" :key="tag.id" closable @close="removeSelectedTag(tag.id)">{{ tag.name }}</el-tag></div>
+          <el-pagination v-if="(tagResults.data.value?.totalPages ?? 0) > 1" small background layout="prev, pager, next" :current-page="tagPage + 1" :page-size="tagResults.data.value?.size ?? 20" :total="tagResults.data.value?.totalElements ?? 0" @current-change="(page: number) => tagPage = page - 1" />
         </el-form-item>
         <el-form-item v-if="selectedTagList.length > 1" label="篩選條件" required><el-radio-group v-model="editor.tagMode"><el-radio-button value="OR">OR：任一個標籤</el-radio-button><el-radio-button value="AND">AND：全部標籤</el-radio-button></el-radio-group></el-form-item>
         <el-form-item label="主題名稱" required><div class="name-field"><el-input v-model="editor.name" maxlength="100" show-word-limit placeholder="例如：電影編劇" @input="handleNameInput" /><el-button v-if="nameMode === 'manual'" text type="primary" @click="resetAutomaticName">改回依標籤命名</el-button></div></el-form-item>
@@ -430,49 +437,106 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
 .theme-form :deep(.el-form-item) { margin-bottom: var(--space-lg); }
 
 .theme-form :deep(.el-input),
-.tag-picker-header,
 .tag-results,
 .selected-tags,
+.tag-results-heading,
 .tag-state,
 .theme-form :deep(.el-pagination) {
   width: 100%;
   box-sizing: border-box;
 }
 
-.tag-picker-header,
-.tag-picker-actions {
+.selected-tags-heading,
+.selected-tag-list,
+.tag-results-heading {
   display: flex;
   align-items: center;
   gap: var(--space-xs);
 }
 
-.tag-picker-header {
+.selected-tags-heading,
+.tag-results-heading {
   justify-content: space-between;
-  margin-bottom: var(--space-sm);
 }
 
-.tag-picker-header strong { font-size: var(--type-secondary); }
 .tag-search { margin-bottom: var(--space-sm); }
+
+.tag-results-heading {
+  margin: var(--space-md) 0 var(--space-xs);
+  color: var(--el-text-color-secondary);
+  font-size: var(--type-meta);
+}
+
+.tag-results-heading strong {
+  color: var(--el-text-color-regular);
+  font-size: var(--type-secondary);
+}
 
 .tag-results {
   display: grid;
-  gap: var(--space-xs);
+  gap: 4px;
 }
 
-.tag-results :deep(.picker-option) { padding: var(--space-xs) var(--space-sm); }
-.tag-results :deep(.picker-metadata) { margin-top: 0; }
-
-.selected-tags {
+.tag-option-row {
   display: flex;
+  min-width: 0;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  transition: background-color 0.2s;
+}
+
+.tag-option-row:hover,
+.tag-option-row.selected {
+  background: var(--el-fill-color-light);
+}
+
+.tag-checkbox {
+  display: flex;
+  min-width: 0;
+  width: 100%;
+  height: auto;
   min-height: 32px;
-  flex-wrap: wrap;
+  align-items: center;
+  margin-right: 0;
+}
+
+.tag-checkbox :deep(.el-checkbox__label) {
+  display: flex;
+  min-width: 0;
+  flex: 1;
   align-items: center;
   gap: var(--space-xs);
-  margin-top: var(--space-md);
-  padding: var(--space-xs);
+  line-height: var(--leading-ui);
+}
+
+.tag-name {
+  min-width: 0;
+  flex: 1;
+  color: var(--el-text-color-regular);
+  font-size: var(--type-caption);
+  overflow-wrap: anywhere;
+}
+
+.tag-count {
+  flex: 0 0 auto;
+  color: var(--el-text-color-secondary);
+  font-size: var(--type-meta);
+}
+
+.selected-tags {
+  min-height: 32px;
+  padding: var(--space-sm);
   border-radius: var(--radius-sm);
   background: var(--surface-subtle);
 }
+
+.selected-tag-list {
+  flex-wrap: wrap;
+  margin-top: var(--space-xs);
+}
+
+.selected-tags-heading .el-button { padding-block: 0; }
 
 .name-field { display: grid; width: 100%; gap: var(--space-2xs); }
 .name-field .el-button { justify-self: start; padding-inline: 0; }
@@ -480,6 +544,5 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
 @media (max-width: 760px) {
   .directory-heading { align-items: stretch; flex-direction: column; }
   .theme-row { align-items: flex-start; }
-  .tag-picker-header { align-items: flex-start; flex-direction: column; }
 }
 </style>
