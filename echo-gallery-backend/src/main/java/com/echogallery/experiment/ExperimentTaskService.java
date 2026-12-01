@@ -128,7 +128,7 @@ public class ExperimentTaskService {
     }
 
     private PageRequest pageRequest(int page, int size) {
-        return PageRequest.of(page, size, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        return PageRequest.of(page, size, Sort.by(Sort.Order.desc("updatedAt"), Sort.Order.desc("id")));
     }
 
     private ExperimentTaskStatus statusFilter(String status) {

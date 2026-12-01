@@ -6,7 +6,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
 import { Plus } from '@element-plus/icons-vue'
 import type { ExperimentDto, ExperimentRecordRequest } from '../../types/experiment'
-import type { ExperimentTaskDto, ExperimentTaskOutcome, ExperimentTaskStatus } from '../../types/experimentTask'
+import type { ExperimentTaskDto, ExperimentTaskOutcome, ExperimentTaskStatus, ExperimentTaskPage } from '../../types/experimentTask'
 import { experimentApi } from '../../utils/api/experimentApi'
 import { experimentTaskApi } from '../../utils/api/experimentTaskApi'
 import { nourishmentFeelingApi } from '../../utils/api/nourishmentFeelingApi'
@@ -51,6 +51,8 @@ let createAttempt: { requestId: string; payload: string } | null = null
 const feelings = useQuery({ queryKey: ['nourishment-feelings', 'all'], queryFn: () => nourishmentFeelingApi.list('all') })
 const experiments = useQuery({ queryKey: ['experiments', 'task-filter'], queryFn: () => experimentApi.getExperiments(false, 0, 100), enabled: computed(() => props.standalone) })
 const tasks = useQuery({
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
   queryKey: computed(() => ['experiment-tasks', props.experiment?.id ?? 'all', status.value, feelingId.value ?? null, experimentId.value ?? null, page.value]),
   queryFn: () => props.experiment
     ? experimentTaskApi.listByExperiment(props.experiment.id, { status: status.value, feelingId: feelingId.value, page: page.value, size: 12 })
@@ -117,11 +119,12 @@ const deleteTask = async (task: ExperimentTaskDto) => {
   } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error('刪除任務牌失敗') }
 }
 const feedback = async (task: ExperimentTaskDto, outcome: ExperimentTaskOutcome) => {
-  if (feedbackBusyId.value != null) return
+  if (feedbackBusyId.value != null || Object.values(feedbackContexts.value).some(context => context.undoBusy)) return
   feedbackBusyId.value = task.id
   try {
+    await client.cancelQueries({ queryKey: ['experiment-tasks'] })
     const updated = await experimentTaskApi.feedback(task.id, outcome)
-    await client.invalidateQueries({ queryKey: ['experiment-tasks'] })
+    updateTaskInPlace(updated)
     feedbackContexts.value[updated.id] = { task: updated, outcome, undoAvailable: true, undoBusy: false, feedbackUndone: false, undoMessage: null }
     createAttempt = null
     ElMessage.success('已記下這次的感受')
@@ -129,20 +132,28 @@ const feedback = async (task: ExperimentTaskDto, outcome: ExperimentTaskOutcome)
 }
 const undoFeedback = async (task: ExperimentTaskDto) => {
   const context = feedbackContexts.value[task.id]
-  if (!context || !context.undoAvailable || context.undoBusy) return
+  if (!context || !context.undoAvailable || context.undoBusy || feedbackBusyId.value != null) return
   context.undoBusy = true
   try {
+    await client.cancelQueries({ queryKey: ['experiment-tasks'] })
     const updated = await experimentTaskApi.undoFeedback(context.task.id, context.outcome, context.task.version)
     context.task = updated
     context.undoAvailable = false
     context.feedbackUndone = true
     if (recordSourceTask.value?.id === updated.id) recordSourceTask.value = updated
-    await client.invalidateQueries({ queryKey: ['experiment-tasks'] })
+    updateTaskInPlace(updated)
   } catch (error) {
     context.undoAvailable = false
     context.undoMessage = axios.isAxiosError(error) && error.response?.status === 409
       ? '已有較新的任務操作，無法復原剛才的回饋。' : '目前無法復原剛才的回饋。'
   } finally { context.undoBusy = false }
+}
+function updateTaskInPlace(updated: ExperimentTaskDto) {
+  // 回饋更新完整資料與版本，但保留目前頁面順序，重新進入或切換查詢時才排序。
+  client.setQueriesData<ExperimentTaskPage>({ queryKey: ['experiment-tasks'] }, previous => previous
+    ? { ...previous, content: previous.content.map(task => task.id === updated.id ? updated : task) }
+    : previous)
+  void client.invalidateQueries({ queryKey: ['experiment-tasks'], refetchType: 'none' })
 }
 const saveRecord = async (value: ExperimentRecordRequest) => {
   const task = recordSourceTask.value
@@ -193,7 +204,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
     <el-skeleton v-if="tasks.isPending.value" :rows="5" animated />
     <el-result v-else-if="tasks.isError.value" icon="error" title="無法載入任務牌"><template #extra><el-button @click="tasks.refetch()">重新載入</el-button></template></el-result>
     <div v-else-if="tasks.data.value?.content.length" class="task-grid">
-      <ExperimentTaskCard v-for="task in tasks.data.value.content" :key="task.id" :task="task" :show-experiment="standalone" :read-only="Boolean(experiment?.isArchived)" :feedback-busy="feedbackBusyId === task.id" :recent-feedback="feedbackContexts[task.id]?.undoAvailable ? feedbackContexts[task.id]?.outcome : null" @edit="openEdit" @status="setTaskStatus" @delete="deleteTask" @feedback="feedback" @undo-feedback="undoFeedback" @record="openRecord" />
+      <ExperimentTaskCard v-for="task in tasks.data.value.content" :key="task.id" :task="task" :show-experiment="standalone" :read-only="Boolean(experiment?.isArchived)" :feedback-busy="feedbackBusyId != null || Object.values(feedbackContexts).some(context => context.undoBusy)" :recent-feedback="feedbackContexts[task.id]?.undoAvailable ? feedbackContexts[task.id]?.outcome : null" @edit="openEdit" @status="setTaskStatus" @delete="deleteTask" @feedback="feedback" @undo-feedback="undoFeedback" @record="openRecord" />
     </div>
     <div v-else class="compact-empty">
       <p>{{ feelingId || (standalone && experimentId) ? '沒有符合條件的任務牌。' : status === 'ACTIVE' ? '還沒有啟用的任務牌。' : `沒有${statusLabel}的任務牌。` }}</p>

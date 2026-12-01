@@ -122,7 +122,7 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void keepsTaskBoardOrderStableWhenRecordingFeedback() throws Exception {
+    void listsRecentlyUpdatedTasksFirstAfterFeedback() throws Exception {
         String owner = register("task-order-owner");
         long feelingId = createFeeling(owner, "平靜", "MIST");
         long experimentId = createExperiment(owner, "晚間閱讀");
@@ -138,8 +138,12 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
         mvc.perform(get("/api/experiment-tasks")
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content[0].id").value(secondTaskId))
-                .andExpect(jsonPath("$.content[1].id").value(firstTaskId));
+                .andExpect(jsonPath("$.content[0].id").value(firstTaskId))
+                .andExpect(jsonPath("$.content[1].id").value(secondTaskId));
+        mvc.perform(get("/api/experiments/{experimentId}/tasks", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(firstTaskId));
     }
 
     @Test
