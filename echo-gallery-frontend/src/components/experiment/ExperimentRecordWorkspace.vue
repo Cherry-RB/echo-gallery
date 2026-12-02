@@ -13,13 +13,14 @@ import ExperimentTopicManagerDialog from './ExperimentTopicManagerDialog.vue'
 import SectionHeader from '../ui/SectionHeader.vue'
 import { experimentApi } from '../../utils/api/experimentApi'
 import type { ExperimentRecordDto, ExperimentRecordHighlight, ExperimentRecordRequest, ExperimentTopicDto } from '../../types/experiment'
+import type { ExperimentTaskDto } from '../../types/experimentTask'
+import { experimentTaskApi } from '../../utils/api/experimentTaskApi'
 
 const props = defineProps<{ experimentId: number; desiredOutcome?: string | null }>()
 const client = useQueryClient()
 const page = ref(0), keyword = ref(''), keywordDraft = ref(''), sort = ref('recordedOn,DESC')
 const editorVisible = ref(false), readerVisible = ref(false), topicManagerVisible = ref(false)
 const editing = ref<ExperimentRecordDto | null>(null), reading = ref<ExperimentRecordDto | null>(null)
-const repeatedPractice = ref<string | null>(null)
 type RecordFilters = { understandingNode?: boolean; methodCandidate?: boolean; highlight?: ExperimentRecordHighlight; dateFrom?: string; dateTo?: string; topicIds?: number[]; topicMatch?: 'ANY' | 'ALL'; unclassified?: boolean }
 const appliedFilters = ref<RecordFilters>({})
 const pendingFilters = ref<RecordFilters>({})
@@ -31,8 +32,8 @@ const displayPage = computed(() => page.value + 1)
 const returnToReader = ref(false)
 let createAttempt: { requestId: string; payload: string } | null = null
 const query = useQuery({ queryKey: computed(() => ['experiment-records', props.experimentId, page.value, keyword.value, sort.value, appliedFilters.value]), queryFn: () => experimentApi.getRecords(props.experimentId, page.value, 20, { keyword: keyword.value, sort: sort.value, ...appliedFilters.value }) })
-const practices = useQuery({ queryKey: computed(() => ['experiment-practices', props.experimentId]), queryFn: () => experimentApi.getPinnedPractices(props.experimentId) })
-const recentPractices = useQuery({ queryKey: computed(() => ['experiment-recent-practices', props.experimentId]), queryFn: () => experimentApi.getRecentPractices(props.experimentId) })
+const tasks = useQuery({ queryKey: computed(() => ['experiment-tasks', props.experimentId, 'all']), queryFn: () => experimentTaskApi.listByExperiment(props.experimentId, { status: 'ALL', size: 50 }) })
+const editingReferences = useQuery({ queryKey: computed(() => ['experiment-record-references', props.experimentId, editing.value?.id]), queryFn: () => experimentApi.getRecordReferences(props.experimentId, editing.value!.id), enabled: computed(() => editorVisible.value && editing.value != null) })
 const topics = useQuery<ExperimentTopicDto[]>({ queryKey: computed(() => ['experiment-topics', props.experimentId]), queryFn: () => experimentApi.getTopics(props.experimentId) })
 const activeTopicId = computed(() => appliedFilters.value.topicIds?.length === 1 ? appliedFilters.value.topicIds[0] : undefined)
 const mobileTopicsVisible = ref(false)
@@ -48,7 +49,6 @@ const filterSummary = computed(() => [
 ].filter(Boolean))
 const invalidate = () => Promise.all([
   client.invalidateQueries({ queryKey: ['experiment-records', props.experimentId] }),
-  client.invalidateQueries({ queryKey: ['experiment-recent-practices', props.experimentId] }),
   client.invalidateQueries({ queryKey: ['experiment', props.experimentId] }),
   client.invalidateQueries({ queryKey: ['experiments'] }),
   client.invalidateQueries({ queryKey: ['overview'] }),
@@ -61,12 +61,12 @@ const save = useMutation({
     createAttempt ??= { requestId: crypto.randomUUID(), payload: serialized }
     return experimentApi.createRecord(props.experimentId, { ...payload, requestId: createAttempt.requestId })
   },
-  onSuccess: async record => { createAttempt = null; editing.value = null; repeatedPractice.value = null; await invalidate(); editorVisible.value = false; if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }; ElMessage.success('已儲存探索紀錄。') },
+  onSuccess: async record => { createAttempt = null; editing.value = null; await invalidate(); editorVisible.value = false; if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }; ElMessage.success('已儲存探索紀錄。') },
   onError: error => { if (!editing.value && axios.isAxiosError(error) && [400, 422].includes(error.response?.status ?? 0)) createAttempt = null; ElMessage.error(error instanceof Error && error.message.startsWith('新增紀錄') ? error.message : '儲存失敗，請稍後再試。') },
 })
-const openCreate = () => { createAttempt = null; editing.value = null; repeatedPractice.value = null; editorVisible.value = true }
-const repeat = (record: ExperimentRecordDto) => { createAttempt = null; editing.value = null; repeatedPractice.value = record.practiceText; editorVisible.value = true }
-const openEdit = (record: ExperimentRecordDto) => { repeatedPractice.value = null; editing.value = record; editorVisible.value = true }
+const openCreate = () => { createAttempt = null; editing.value = null; editorVisible.value = true }
+const repeat = () => { createAttempt = null; editing.value = null; editorVisible.value = true }
+const openEdit = (record: ExperimentRecordDto) => { editing.value = record; editorVisible.value = true }
 const openRead = (record: ExperimentRecordDto) => { reading.value = record; readerVisible.value = true }
 const editFromReader = () => { if (!reading.value) return; returnToReader.value = true; readerVisible.value = false; openEdit(reading.value) }
 const handleEditorVisibility = (visible: boolean) => { editorVisible.value = visible; if (!visible && returnToReader.value && reading.value) { readerVisible.value = true; returnToReader.value = false } }
@@ -170,8 +170,8 @@ const remove = async (record: ExperimentRecordDto) => {
     <el-pagination v-if="(query.data.value?.totalElements ?? 0) > (query.data.value?.size ?? 20)" :current-page="displayPage" :page-size="query.data.value?.size ?? 20" :total="query.data.value?.totalElements ?? 0" layout="prev, pager, next" class="record-pagination" @update:current-page="changePage" />
   </section>
   <ExperimentTopicManagerDialog v-model="topicManagerVisible" :experiment-id="experimentId" />
-  <ExperimentRecordReader v-model="readerVisible" :record="reading" :experiment-id="experimentId" :direction="desiredOutcome" @edit="editFromReader" @changed="invalidate" />
-  <ExperimentRecordEditor :model-value="editorVisible" :record="editing" :initial-practice-text="repeatedPractice" :saving="save.isPending.value" :direction="desiredOutcome" :pinned-practices="practices.data.value?.map(item => item.content)" :recent-practices="recentPractices.data.value?.filter(practice => !practices.data.value?.some(pinned => pinned.content.trim() === practice.trim()))" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
+  <ExperimentRecordReader v-model="readerVisible" :record="reading" :experiment-id="experimentId" :direction="desiredOutcome" @edit="editFromReader" />
+  <ExperimentRecordEditor :model-value="editorVisible" :record="editing" :references="editingReferences.data.value ?? []" :task-options="(tasks.data.value?.content ?? []) as ExperimentTaskDto[]" :saving="save.isPending.value" :direction="desiredOutcome" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
 </template>
 
 <style scoped>

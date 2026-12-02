@@ -17,10 +17,10 @@ import jakarta.persistence.LockModeType;
 public interface ExperimentTaskRepository extends JpaRepository<ExperimentTaskCard, Long> {
 
     @EntityGraph(attributePaths = { "experiment", "nourishmentFeeling" })
-    @Query(value = "select task from ExperimentTaskCard task "
+    @Query(value = "select task from ExperimentTaskCard task left join task.nourishmentFeeling feeling "
             + "where task.experiment.user.id = :userId and task.experiment.isArchived = false "
             + "and (:experimentId is null or task.experiment.id = :experimentId) "
-            + "and (:feelingId is null or task.nourishmentFeeling.id = :feelingId) "
+            + "and (:feelingId is null or feeling.id = :feelingId) "
             + "and (:status is null or task.status = :status)",
             countQuery = "select count(task) from ExperimentTaskCard task "
                     + "where task.experiment.user.id = :userId and task.experiment.isArchived = false "
@@ -35,9 +35,9 @@ public interface ExperimentTaskRepository extends JpaRepository<ExperimentTaskCa
             Pageable pageable);
 
     @EntityGraph(attributePaths = { "experiment", "nourishmentFeeling" })
-    @Query(value = "select task from ExperimentTaskCard task "
+    @Query(value = "select task from ExperimentTaskCard task left join task.nourishmentFeeling feeling "
             + "where task.experiment.id = :experimentId and task.experiment.user.id = :userId "
-            + "and (:feelingId is null or task.nourishmentFeeling.id = :feelingId) "
+            + "and (:feelingId is null or feeling.id = :feelingId) "
             + "and (:status is null or task.status = :status)",
             countQuery = "select count(task) from ExperimentTaskCard task "
                     + "where task.experiment.id = :experimentId and task.experiment.user.id = :userId "

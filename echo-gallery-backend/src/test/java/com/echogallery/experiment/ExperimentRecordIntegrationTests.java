@@ -71,7 +71,7 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
         long experimentId = createExperiment(owner);
         long cardId = createCard(owner, "來源卡片");
         String payload = """
-                {"cardId":%d,"record":{"title":"從卡片記下","content":null,"practiceText":null,
+                {"cardId":%d,"record":{"title":"從卡片記下","content":null,
                 "recordedOn":"2026-11-21","understandingNode":false,"methodCandidate":false,
                 "highlight":"GENERAL","requestId":"%s"}}
                 """.formatted(cardId, UUID.randomUUID());
@@ -224,7 +224,7 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
         long experimentId = createExperiment(owner);
         String requestId = UUID.randomUUID().toString();
         String payload = """
-                {"title":"先畫五分鐘","content":null,"practiceText":null,
+                {"title":"先畫五分鐘","content":null,
                  "recordedOn":"2026-11-21","understandingNode":true,"methodCandidate":false,
                  "highlight":"GAIN","requestId":"%s"}
                 """.formatted(requestId);
@@ -249,7 +249,7 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
                 .header(HttpHeaders.AUTHORIZATION, bearer(stranger))).andExpect(status().isNotFound());
         mvc.perform(put("/api/experiments/{experimentId}/records/{recordId}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":null,\"content\":\"已經開始了\",\"practiceText\":\"先畫五分鐘\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":true,\"methodCandidate\":true,\"highlight\":\"GAIN\",\"expectedVersion\":0}"))
+                .content("{\"title\":null,\"content\":\"做法：先畫五分鐘\\n\\n已經開始了\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":true,\"methodCandidate\":true,\"highlight\":\"GAIN\",\"expectedVersion\":0}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
         mvc.perform(delete("/api/experiments/{experimentId}/records/{recordId}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).param("expectedVersion", "0"))

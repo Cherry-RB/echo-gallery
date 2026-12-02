@@ -107,11 +107,6 @@ public class ExperimentController {
         return ResponseEntity.ok(experimentRecordService.get(experimentId, recordId));
     }
 
-    @GetMapping("/{experimentId}/recent-practices")
-    public ResponseEntity<java.util.List<String>> getRecentPractices(@PathVariable("experimentId") Long experimentId) {
-        return ResponseEntity.ok(experimentRecordService.recentPractices(experimentId));
-    }
-
     @PostMapping("/{experimentId}/records")
     public ResponseEntity<ExperimentRecordResponse> createRecord(
             @PathVariable("experimentId") Long experimentId,
@@ -208,22 +203,6 @@ public class ExperimentController {
     public ResponseEntity<java.util.List<ExperimentOrganizationResponses.Topic>> setRecordTopics(@PathVariable("experimentId") Long experimentId, @PathVariable("recordId") Long recordId,
             @Valid @RequestBody ExperimentOrganizationRequests.RecordTopics request) {
         return ResponseEntity.ok(experimentOrganizationService.setRecordTopics(experimentId, recordId, request));
-    }
-
-    @GetMapping("/{experimentId}/pinned-practices")
-    public ResponseEntity<java.util.List<ExperimentOrganizationResponses.Practice>> getPinnedPractices(@PathVariable("experimentId") Long experimentId) {
-        return ResponseEntity.ok(experimentOrganizationService.practices(experimentId));
-    }
-
-    @PostMapping("/{experimentId}/pinned-practices")
-    public ResponseEntity<ExperimentOrganizationResponses.Practice> pinPractice(@PathVariable("experimentId") Long experimentId,
-            @Valid @RequestBody ExperimentOrganizationRequests.Practice request) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED).body(experimentOrganizationService.pinPractice(experimentId, request));
-    }
-
-    @DeleteMapping("/{experimentId}/pinned-practices/{practiceId}")
-    public ResponseEntity<Void> unpinPractice(@PathVariable("experimentId") Long experimentId, @PathVariable("practiceId") Long practiceId) {
-        experimentOrganizationService.unpinPractice(experimentId, practiceId); return ResponseEntity.noContent().build();
     }
 
 }

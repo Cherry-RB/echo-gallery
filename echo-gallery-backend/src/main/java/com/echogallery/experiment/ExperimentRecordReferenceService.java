@@ -56,6 +56,22 @@ public class ExperimentRecordReferenceService {
         references.delete(reference);
     }
 
+    /** 編輯紀錄時以同一筆儲存取代全部參考資料；null 表示相容舊呼叫端而保留。 */
+    @Transactional
+    public void replace(Long experimentId, Long recordId, List<ExperimentRecordReferenceRequest> requested) {
+        if (requested == null) return;
+        var record = owned(experimentId, recordId);
+        references.deleteByRecordId(recordId);
+        references.flush();
+        for (var request : requested) {
+            var reference = new ExperimentRecordReference();
+            reference.setRecord(record);
+            apply(reference, request);
+            reference.setCreatedAt(ZonedDateTime.now());
+            references.save(reference);
+        }
+    }
+
     private void apply(ExperimentRecordReference reference, ExperimentRecordReferenceRequest request) {
         if (request.kind() == null) throw badRequest("參考資料類型為必填");
         reference.setKind(request.kind());

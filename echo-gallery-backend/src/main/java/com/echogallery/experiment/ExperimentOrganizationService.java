@@ -1,10 +1,6 @@
 package com.echogallery.experiment;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 import org.springframework.http.HttpStatus;
@@ -22,7 +18,6 @@ public class ExperimentOrganizationService {
     private final ExperimentRecordRepository records;
     private final ExperimentTopicRepository topics;
     private final ExperimentRecordTopicRepository recordTopics;
-    private final ExperimentPinnedPracticeRepository practices;
 
     @Transactional(readOnly = true)
     public List<ExperimentOrganizationResponses.Topic> topics(Long experimentId) {
@@ -98,35 +93,9 @@ public class ExperimentOrganizationService {
         return recordTopics.findByRecordId(recordId).stream().map(link -> ExperimentOrganizationResponses.Topic.from(link.getTopic())).toList();
     }
 
-    @Transactional(readOnly = true)
-    public List<ExperimentOrganizationResponses.Practice> practices(Long experimentId) {
-        owned(experimentId);
-        return practices.findByExperimentIdOrderBySlotAsc(experimentId).stream().map(ExperimentOrganizationResponses.Practice::from).toList();
-    }
-
-    @Transactional
-    public ExperimentOrganizationResponses.Practice pinPractice(Long experimentId, ExperimentOrganizationRequests.Practice request) {
-        var experiment = owned(experimentId);
-        String content = request.content().trim();
-        String key = hash(content);
-        var current = practices.findByExperimentIdOrderBySlotAsc(experimentId);
-        if (current.stream().anyMatch(item -> item.getContentKey().equals(key))) throw new ResponseStatusException(HttpStatus.CONFLICT, "相同做法已置頂");
-        if (current.size() >= 3) throw new ResponseStatusException(HttpStatus.CONFLICT, "最多可置頂三個做法");
-        int slot = request.slot() == null ? current.size() + 1 : request.slot();
-        if (slot < 1 || slot > 3 || current.stream().anyMatch(item -> item.getSlot() == slot)) throw new ResponseStatusException(HttpStatus.CONFLICT, "置頂位置不可用");
-        return ExperimentOrganizationResponses.Practice.from(practices.save(new ExperimentPinnedPractice(experiment, content, key, slot)));
-    }
-
-    @Transactional
-    public void unpinPractice(Long experimentId, Long practiceId) {
-        var practice = practices.findByIdAndExperimentId(practiceId, experimentId).orElseThrow(this::missing);
-        practices.delete(practice);
-    }
-
     private Experiment owned(Long id) { return experiments.findByIdAndUserId(id, owner()).orElseThrow(this::missing); }
     private ExperimentTopic ownedTopic(Long experimentId, Long id) { owned(experimentId); return topics.findByIdAndExperimentId(id, experimentId).orElseThrow(this::missing); }
     private ExperimentRecord ownedRecord(Long experimentId, Long id) { return records.findByIdAndExperimentIdAndExperimentUserId(id, experimentId, owner()).orElseThrow(this::missing); }
     private Long owner() { Long id = SecurityUtil.getCurrentUserId(); if (id == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "需要登入"); return id; }
     private ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到實驗資料"); }
-    private static String hash(String text) { try { return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(text.toLowerCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8))); } catch (java.security.NoSuchAlgorithmException ex) { throw new IllegalStateException(ex); } }
 }

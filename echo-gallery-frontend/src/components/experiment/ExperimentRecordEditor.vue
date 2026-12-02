@@ -3,17 +3,18 @@ import { computed, reactive, ref, watch } from 'vue'
 import AppDialog from '../AppDialog.vue'
 import FieldCounter from '../ui/FieldCounter.vue'
 import ExpandableText from '../ExpandableText.vue'
-import type { ExperimentRecordDto, ExperimentRecordHighlight, ExperimentRecordRequest, ExperimentTopicDto } from '../../types/experiment'
+import type { CardDto } from '../../types/card'
+import type { ExperimentRecordDto, ExperimentRecordHighlight, ExperimentRecordReferenceDto, ExperimentRecordReferenceRequest, ExperimentRecordRequest, ExperimentTopicDto } from '../../types/experiment'
 import type { ExperimentTaskDto, ExperimentTaskOutcome } from '../../types/experimentTask'
+import CardPickerDialog from '../CardPickerDialog.vue'
 
 const props = defineProps<{
   modelValue: boolean
   record?: ExperimentRecordDto | null
-  initialPracticeText?: string | null
   saving?: boolean
   direction?: string | null
-  pinnedPractices?: string[]
-  recentPractices?: string[]
+  taskOptions?: ExperimentTaskDto[]
+  references?: ExperimentRecordReferenceDto[]
   topicOptions?: ExperimentTopicDto[]
   topicsLoading?: boolean
   topicsError?: boolean
@@ -37,26 +38,37 @@ const today = () => {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 const form = reactive<ExperimentRecordRequest>({
-  title: '', content: '', practiceText: '', recordedOn: today(), understandingNode: false,
+  title: '', content: '', recordedOn: today(), understandingNode: false,
   methodCandidate: false, highlight: 'GENERAL', topicIds: [],
-  sourceTaskCardId: null,
+  linkedTaskCardId: null, references: [],
 })
 const writingHelpVisible = ref(false)
 const contentField = ref<{ focus: () => void }>()
-const practicePickerVisible = ref(false)
 const advancedOpen = ref(false)
+const cardPickerVisible = ref(false)
+const referenceEntries = ref<ExperimentRecordReferenceRequest[]>([])
+const referencesHydrated = ref(false)
 
-watch(() => [props.modelValue, props.record, props.initialPracticeText] as const, ([visible, record, initialPracticeText]) => {
+watch(() => [props.modelValue, props.record] as const, ([visible, record]) => {
   if (!visible) return
   writingHelpVisible.value = false
-  practicePickerVisible.value = false
   advancedOpen.value = false
+  referencesHydrated.value = false
+  referenceEntries.value = (props.references ?? []).map(reference => ({ kind: reference.kind, cardId: reference.cardId, url: reference.url, label: reference.label }))
+  referencesHydrated.value = Boolean(props.references)
   Object.assign(form, record
-    ? { title: record.title ?? '', content: record.content ?? '', practiceText: record.practiceText ?? '', recordedOn: record.recordedOn, understandingNode: record.understandingNode, methodCandidate: record.methodCandidate, highlight: record.highlight, topicIds: record.topics?.map(topic => topic.id) ?? [], sourceTaskCardId: record.sourceTaskCard?.id ?? null, expectedVersion: record.version }
-    : { title: '', content: '', practiceText: initialPracticeText ?? '', recordedOn: today(), understandingNode: false, methodCandidate: false, highlight: 'GENERAL', topicIds: [], sourceTaskCardId: props.taskContext?.task.id ?? null, expectedVersion: undefined })
+    ? { title: record.title ?? '', content: record.content ?? '', recordedOn: record.recordedOn, understandingNode: record.understandingNode, methodCandidate: record.methodCandidate, highlight: record.highlight, topicIds: record.topics?.map(topic => topic.id) ?? [], linkedTaskCardId: record.linkedTaskCard?.id ?? null, references: referenceEntries.value, expectedVersion: record.version }
+    : { title: '', content: '', recordedOn: today(), understandingNode: false, methodCandidate: false, highlight: 'GENERAL', topicIds: [], linkedTaskCardId: props.taskContext?.task.id ?? null, references: referenceEntries.value, expectedVersion: undefined })
 }, { immediate: true })
 
-const hasText = computed(() => [form.title, form.content, form.practiceText].some(value => Boolean(value?.trim())))
+watch(() => props.references, references => {
+  if (!props.modelValue || referencesHydrated.value || !references) return
+  referenceEntries.value = references.map(reference => ({ kind: reference.kind, cardId: reference.cardId, url: reference.url, label: reference.label }))
+  form.references = referenceEntries.value
+  referencesHydrated.value = true
+})
+
+const hasText = computed(() => [form.title, form.content].some(value => Boolean(value?.trim())))
 const canSave = computed(() => hasText.value && Boolean(form.recordedOn) && !props.saving)
 const highlights: Array<{ value: ExperimentRecordHighlight; label: string }> = [
   { value: 'GENERAL', label: '一般' }, { value: 'GAIN', label: '有所收穫' },
@@ -64,9 +76,20 @@ const highlights: Array<{ value: ExperimentRecordHighlight; label: string }> = [
 ]
 const submit = () => {
   if (!canSave.value) return
-  emit('save', { ...form, title: form.title?.trim() || null, content: form.content?.trim() || null, practiceText: form.practiceText?.trim() || null })
+  emit('save', { ...form, title: form.title?.trim() || null, content: form.content?.trim() || null, references: referenceEntries.value })
 }
-const usePractice = (practice: string) => { form.practiceText = practice; practicePickerVisible.value = false }
+const addCardReferences = (cards: CardDto[]) => {
+  for (const card of cards) {
+    const cardId = Number(card.id)
+    if (!Number.isSafeInteger(cardId) || cardId <= 0) continue
+    if (!referenceEntries.value.some(reference => reference.kind === 'CARD' && reference.cardId === cardId)) {
+      referenceEntries.value.push({ kind: 'CARD', cardId })
+    }
+  }
+  cardPickerVisible.value = false
+}
+const addUrlReference = () => referenceEntries.value.push({ kind: 'URL', url: '', label: '' })
+const removeReference = (index: number) => referenceEntries.value.splice(index, 1)
 const outcomeLabel = (outcome: ExperimentTaskOutcome) => ({ POSITIVE: '有感到', NEUTRAL: '說不上來', NEGATIVE: '感到相反' })[outcome]
 const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.taskContext?.outcome ? '留下探索紀錄（選填）' : '新增探索紀錄')
 </script>
@@ -76,7 +99,7 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
     <section v-if="taskContext" class="task-context" aria-live="polite">
       <div class="task-context-heading">
         <strong v-if="taskContext.feedbackUndone">剛才的回饋已復原</strong>
-        <strong v-else-if="taskContext.outcome">已記下：{{ outcomeLabel(taskContext.outcome) }}「{{ taskContext.task.nourishmentFeeling.name }}」</strong>
+        <strong v-else-if="taskContext.outcome && taskContext.task.nourishmentFeeling">已記下：{{ outcomeLabel(taskContext.outcome) }}「{{ taskContext.task.nourishmentFeeling.name }}」</strong>
         <strong v-else>來自任務：{{ taskContext.task.title }}</strong>
         <el-button v-if="taskContext.outcome && taskContext.undoAvailable" link type="primary" :loading="taskContext.undoBusy" @click="emit('undoFeedback')">復原回饋</el-button>
       </div>
@@ -100,7 +123,7 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
           <p v-else-if="!topicsLoading && !topicOptions?.length" class="field-status">尚未建立主題，可由左側主題目錄進入管理。</p>
         </el-form-item>
       </div>
-      <p v-if="!hasText" class="validation-hint">內容、標題或做法至少填一項。</p>
+      <p v-if="!hasText" class="validation-hint">內容或標題至少填一項。</p>
       <details class="record-advanced" :open="advancedOpen" @toggle="advancedOpen = ($event.target as HTMLDetailsElement).open">
         <summary><span>更多整理選項</span><span class="disclosure-toggle" aria-hidden="true"><span class="when-closed">展開</span><span class="when-open">收合</span></span></summary>
         <div class="advanced-fields">
@@ -112,28 +135,31 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
             <el-input v-model="form.title" maxlength="255" aria-label="紀錄標題" />
             <FieldCounter v-if="form.title" :value="form.title" :limit="255" />
           </el-form-item>
-          <el-form-item label="做法">
-            <el-input v-model="form.practiceText" type="textarea" :autosize="{ minRows: 1, maxRows: 5 }" maxlength="10000" aria-label="紀錄做法" placeholder="這次怎麼做，或接下來想試什麼？" />
-            <div class="practice-assistance">
-              <FieldCounter v-if="form.practiceText" :value="form.practiceText" :limit="10000" />
-              <el-popover v-if="pinnedPractices?.length || recentPractices?.length" v-model:visible="practicePickerVisible" placement="bottom-end" :width="280" trigger="click">
-                <template #reference><el-button text type="primary" size="small" :disabled="saving">選用做法</el-button></template>
-                <div class="practice-options">
-                  <section v-if="pinnedPractices?.length"><h4>常用做法</h4><button v-for="practice in pinnedPractices" :key="practice" type="button" :disabled="saving" @click="usePractice(practice)">{{ practice }}</button></section>
-                  <section v-if="recentPractices?.length"><h4>最近做法</h4><button v-for="practice in recentPractices" :key="practice" type="button" :disabled="saving" @click="usePractice(practice)">{{ practice }}</button></section>
-                </div>
-              </el-popover>
-            </div>
+          <el-form-item label="關聯任務">
+            <el-select v-model="form.linkedTaskCardId" clearable filterable placeholder="不關聯任務">
+              <el-option v-for="task in taskOptions ?? []" :key="task.id" :label="task.title" :value="task.id" />
+            </el-select>
           </el-form-item>
           <div class="advanced-options">
             <el-form-item label="標記"><div class="mark-options"><el-checkbox v-model="form.understandingNode">理解節點</el-checkbox><el-checkbox v-model="form.methodCandidate">方法備選</el-checkbox></div></el-form-item>
             <el-form-item label="本次亮點" class="highlight-field"><el-radio-group v-model="form.highlight"><el-radio v-for="item in highlights" :key="item.value" :value="item.value">{{ item.label }}</el-radio></el-radio-group></el-form-item>
           </div>
+          <el-form-item label="參考資料">
+            <div class="reference-editor">
+              <div v-for="(reference, index) in referenceEntries" :key="`${reference.kind}-${reference.cardId ?? reference.url}-${index}`" class="reference-editor-row">
+                <template v-if="reference.kind === 'CARD'"><span>收藏卡片 #{{ reference.cardId }}</span></template>
+                <template v-else><el-input v-model="reference.url" placeholder="https://…" aria-label="參考網址" /><el-input v-model="reference.label" placeholder="名稱（選填）" aria-label="參考名稱" /></template>
+                <el-button link type="danger" @click="removeReference(index)">移除</el-button>
+              </div>
+              <div class="reference-editor-actions"><el-button link type="primary" @click="cardPickerVisible = true">＋收藏卡片</el-button><el-button link type="primary" @click="addUrlReference">＋連結</el-button></div>
+            </div>
+          </el-form-item>
         </div>
       </details>
     </el-form>
     <template #footer="{ requestClose }"><el-button :disabled="saving" @click="requestClose">{{ taskContext?.outcome ? '略過' : '取消' }}</el-button><el-button type="primary" :loading="saving" :disabled="!canSave" @click="submit">儲存紀錄</el-button></template>
   </AppDialog>
+  <CardPickerDialog v-model="cardPickerVisible" title="加入收藏卡片" description="選取與這筆探索紀錄相關的收藏卡片。" confirm-label="加入參考" settings-style="plain" multiple @confirm-many="addCardReferences" />
 </template>
 
 <style scoped src="./experimentRecordDialog.css"></style>
@@ -151,18 +177,16 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
 .record-form :deep(.el-form-item__content) { display: flex; flex-direction: column; align-items: stretch; min-width: 0; }
 .record-form :deep(.el-input), .record-form :deep(.el-textarea), .record-form :deep(.el-date-editor) { width: 100%; min-width: 0; }
 .record-form :deep(.el-textarea__inner) { font-size: var(--type-secondary); line-height: var(--leading-ui); }
-.content-assistance, .practice-assistance { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); width: 100%; }
-.content-assistance :deep(.app-field-counter), .practice-assistance :deep(.app-field-counter) { width: auto; }
+.content-assistance { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); width: 100%; }
+.content-assistance :deep(.app-field-counter) { width: auto; }
 .validation-hint, .writing-examples, .field-status { margin: 0; color: var(--el-text-color-secondary); font-size: var(--type-secondary); line-height: var(--leading-ui); }
 .writing-examples { margin-top: var(--space-xs); }
 .writing-help { padding: 0; border: 0; background: transparent; color: var(--el-color-primary); font: inherit; font-size: var(--type-meta); line-height: var(--leading-ui); cursor: pointer; }
 .writing-help:disabled { opacity: .6; cursor: default; }
-.practice-options { max-height: 300px; overflow-y: auto; }
-.practice-options section + section { margin-top: var(--space-sm); padding-top: var(--space-sm); border-top: 1px solid var(--el-border-color-lighter); }
-.practice-options h4 { margin: 0 0 var(--space-xs); color: var(--el-text-color-secondary); font-size: var(--type-meta); font-weight: var(--weight-medium); }
-.practice-options button { display: block; width: 100%; border: 0; border-radius: var(--radius-sm); padding: var(--space-xs); background: transparent; color: var(--el-text-color-regular); font: inherit; font-size: var(--type-secondary); line-height: var(--leading-ui); text-align: left; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
-.practice-options button:hover, .practice-options button:focus-visible { color: var(--el-color-primary); background: var(--el-color-primary-light-9); }
-.practice-options button:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }
+.reference-editor { display: grid; gap: var(--space-xs); width: 100%; }
+.reference-editor-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs); border-radius: var(--radius-sm); background: var(--el-fill-color-lighter); }
+.reference-editor-row :deep(.el-input) { flex: 1 1 180px; }
+.reference-editor-actions { display: flex; gap: var(--space-sm); }
 .record-essential-fields { display: grid; grid-template-columns: minmax(210px, .65fr) minmax(0, 1.35fr); gap: 0 var(--space-md); }
 .record-essential-fields :deep(.el-form-item:last-child) { margin-bottom: var(--space-md); }
 .record-advanced { margin-top: var(--space-sm); padding: var(--space-sm); border: 1px solid var(--el-border-color-lighter); border-radius: var(--radius-md); background: var(--surface-summary); }

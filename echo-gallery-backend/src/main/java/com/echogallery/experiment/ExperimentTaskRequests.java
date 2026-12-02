@@ -10,13 +10,13 @@ public final class ExperimentTaskRequests {
 
     public record Create(
             @NotNull Long experimentId,
-            @NotNull Long nourishmentFeelingId,
+            Long nourishmentFeelingId,
             @NotBlank @Size(max = 255) String title,
             @Size(max = 10000) String description) {
     }
 
     public record Update(
-            @NotNull Long nourishmentFeelingId,
+            Long nourishmentFeelingId,
             @NotBlank @Size(max = 255) String title,
             @Size(max = 10000) String description,
             @NotNull Long expectedVersion) {

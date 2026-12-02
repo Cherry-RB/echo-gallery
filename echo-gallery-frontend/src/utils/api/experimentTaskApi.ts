@@ -13,7 +13,7 @@ import request from './request'
 type TaskFilters = {
   experimentId?: number
   feelingId?: number
-  status?: ExperimentTaskStatus
+  status?: ExperimentTaskStatus | 'ALL'
   page?: number
   size?: number
 }
@@ -43,7 +43,7 @@ export const experimentTaskApi = {
   undoFeedback(id: number, outcome: ExperimentTaskOutcome, expectedVersion: number): Promise<ExperimentTaskDto> {
     return request({ url: `/experiment-tasks/${id}/feedback/undo`, method: 'POST', data: { outcome, expectedVersion } })
   },
-  listSourceRecords(id: number, page = 0, size = 3): Promise<PageResponse<ExperimentRecordDto>> {
+  listLinkedRecords(id: number, page = 0, size = 3): Promise<PageResponse<ExperimentRecordDto>> {
     return request({ url: `/experiment-tasks/${id}/records`, method: 'GET', params: { page, size } })
   },
 }

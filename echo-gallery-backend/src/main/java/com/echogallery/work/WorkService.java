@@ -253,9 +253,9 @@ public class WorkService {
     }
     private SourceView record(Long id, ExperimentRecord record) {
         String title = record.getTitle() == null || record.getTitle().isBlank() ? "探索紀錄" : record.getTitle();
-        String text = java.util.stream.Stream.of(record.getContent(), record.getPracticeText()).filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining("\n\n"));
+        String text = java.util.stream.Stream.of(record.getContent()).filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining("\n\n"));
         var experiment = record.getExperiment();
-        return new SourceView(id, null, record.getId(), title, text, experiment.getId(), experiment.getTitle(), experiment.isArchived(), record.getPracticeText(), record.getContent());
+        return new SourceView(id, null, record.getId(), title, text, experiment.getId(), experiment.getTitle(), experiment.isArchived(), null, record.getContent());
     }
     private Summary summary(CreativeWork w) { return new Summary(w.getId(), w.getTitle(), w.getDescription(), w.getExperiment() == null ? null : w.getExperiment().getId(), w.getExperiment() == null ? null : w.getExperiment().getTitle(), w.getEditorMode(), w.getStage(), w.getNextStep(), w.isPublished(), w.isArchived(), w.getTreasure() == null ? null : w.getTreasure().getId(), w.getEditedAt(), w.getEditorMode() == CreativeWork.Mode.INTERNAL ? w.getBody().codePointCount(0, w.getBody().length()) : null); }
     private Detail detail(CreativeWork w) { return new Detail(summary(w), w.getBody(), w.getBodyVersion(), w.getIdeas(), w.getIdeasVersion(), w.getManuscript(), w.getManuscriptVersion(), w.getExternalUrl(), w.getFirstCompletedOn(), w.getStageChangedAt(), w.getShareUrl(), w.getSharedOn(), w.getShareNote()); }

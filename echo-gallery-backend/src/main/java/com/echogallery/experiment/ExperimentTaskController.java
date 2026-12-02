@@ -46,11 +46,11 @@ public class ExperimentTaskController {
     }
 
     @GetMapping("/experiment-tasks/{id}/records")
-    public ResponseEntity<PageResponse<ExperimentRecordResponse>> listSourceRecords(
+    public ResponseEntity<PageResponse<ExperimentRecordResponse>> listLinkedRecords(
             @PathVariable("id") Long id,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "3") int size) {
-        return ResponseEntity.ok(recordService.listBySourceTask(id, page, size));
+        return ResponseEntity.ok(recordService.listByLinkedTask(id, page, size));
     }
 
     @PostMapping("/experiment-tasks")

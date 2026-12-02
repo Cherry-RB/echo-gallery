@@ -45,7 +45,6 @@ const command = (value: string) => {
         </el-dropdown>
       </div>
     </div>
-    <p v-if="record.practiceText" class="practice">做法｜{{ record.practiceText }}</p>
     <p v-if="record.content" class="content">{{ record.content }}</p>
     <footer class="record-footer">
       <div class="record-tags">

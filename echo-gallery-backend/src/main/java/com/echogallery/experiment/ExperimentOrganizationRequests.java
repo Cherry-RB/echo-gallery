@@ -11,5 +11,4 @@ public final class ExperimentOrganizationRequests {
     public record Pin(@NotNull Integer slot) {}
     public record TopicOrder(@NotNull @Size(max = 50) List<Long> topicIds) {}
     public record RecordTopics(@NotNull @Size(max = 50) List<Long> topicIds) {}
-    public record Practice(@NotBlank @Size(max = 10000) String content, Integer slot) {}
 }

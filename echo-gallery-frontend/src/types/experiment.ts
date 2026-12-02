@@ -37,7 +37,6 @@ export interface ExperimentRecordDto {
   id: number
   title: string | null
   content: string | null
-  practiceText: string | null
   recordedOn: string
   understandingNode: boolean
   methodCandidate: boolean
@@ -46,30 +45,29 @@ export interface ExperimentRecordDto {
   createdAt: string
   updatedAt: string
   topics: ExperimentTopicDto[]
-  sourceTaskCard: {
+  linkedTaskCard: {
     id: number
     title: string
-    nourishmentFeelingName: string
-    nourishmentFeelingColor: NourishmentFeelingColor
+    nourishmentFeelingName: string | null
+    nourishmentFeelingColor: NourishmentFeelingColor | null
   } | null
 }
 
 export interface ExperimentRecordRequest {
   title?: string | null
   content?: string | null
-  practiceText?: string | null
   recordedOn: string
   understandingNode: boolean
   methodCandidate: boolean
   highlight: ExperimentRecordHighlight
   topicIds: number[]
-  sourceTaskCardId?: number | null
+  linkedTaskCardId?: number | null
+  references?: ExperimentRecordReferenceRequest[] | null
   requestId?: string
   expectedVersion?: number
 }
 
 export interface ExperimentTopicDto { id: number; name: string; pinnedSlot: number | null; displayOrder: number; createdAt: string }
-export interface ExperimentPinnedPracticeDto { id: number; content: string; slot: number; createdAt: string }
 export interface ExperimentRecordReferenceDto { id: number; kind: 'CARD' | 'URL'; cardId: number | null; title: string | null; url: string | null; label: string | null; createdAt: string }
 export interface ExperimentRecordReferenceRequest { kind: 'CARD' | 'URL'; cardId?: number | null; url?: string | null; label?: string | null }
 

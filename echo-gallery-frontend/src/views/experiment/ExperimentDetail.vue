@@ -7,7 +7,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, ArrowLeft, Delete, Edit } from '@element-plus/icons-vue'
 import ExperimentRecordWorkspace from '../../components/experiment/ExperimentRecordWorkspace.vue'
-import ExperimentOrganizationPanel from '../../components/experiment/ExperimentOrganizationPanel.vue'
 import AppDialog from '../../components/AppDialog.vue'
 import DetailShell from '../../components/ui/DetailShell.vue'
 import DetailHeading from '../../components/ui/DetailHeading.vue'
@@ -180,7 +179,6 @@ const submitEdit = () => {
       <ExperimentTaskCollection :experiment="experimentQuery.data.value" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
 
       <ExperimentRecordWorkspace :experiment-id="experimentId" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
-      <ExperimentOrganizationPanel :experiment-id="experimentId" />
 
       <section v-if="experimentQuery.data.value && false" class="experiment-inquiry" aria-labelledby="experiment-inquiry-title">
         <header class="section-heading">

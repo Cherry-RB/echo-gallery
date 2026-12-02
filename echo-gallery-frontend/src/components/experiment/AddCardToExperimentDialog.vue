@@ -36,7 +36,6 @@ const saveMutation = useMutation({
     await experimentApi.createRecordFromCard(experimentId, Number(props.cardId), {
       title: title.value.trim() || `收藏卡片 #${props.cardId}`,
       content: content.value.trim() || null,
-      practiceText: null,
       recordedOn: today(),
       understandingNode: false,
       methodCandidate: false,

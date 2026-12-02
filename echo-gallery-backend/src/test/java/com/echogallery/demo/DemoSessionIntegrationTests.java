@@ -18,7 +18,6 @@ import com.echogallery.card.CardRepository;
 import com.echogallery.cardtheme.CardThemeBoard;
 import com.echogallery.cardtheme.CardThemeBoardRepository;
 import com.echogallery.cardtheme.CardThemeBoardTagMode;
-import com.echogallery.experiment.ExperimentPinnedPracticeRepository;
 import com.echogallery.experiment.ExperimentRecordRepository;
 import com.echogallery.experiment.ExperimentTaskRepository;
 import com.echogallery.experiment.ExperimentTopicRepository;
@@ -46,7 +45,6 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     @Autowired WorkSourceRepository workSources;
     @Autowired ExperimentRecordRepository records;
     @Autowired ExperimentTopicRepository topics;
-    @Autowired ExperimentPinnedPracticeRepository pinnedPractices;
     @Autowired ExperimentTaskRepository experimentTasks;
     @Autowired NourishmentFeelingRepository nourishmentFeelings;
 
@@ -82,12 +80,6 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"topicIds\":[%d]}".formatted(topicId)))
                 .andExpect(status().isOk());
-        String practiceBody = mvc.perform(post("/api/experiments/{experimentId}/pinned-practices", experimentId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"先寫一段觀察\",\"slot\":1}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long practiceId = json.readTree(practiceBody).get("id").asLong();
-
         long workId = works.findAll().stream().filter(work -> work.getUser().getId().equals(session.userId()))
                 .findFirst().orElseThrow().getId();
         mvc.perform(post("/api/creative-works/{workId}/sources", workId)
@@ -100,7 +92,6 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
 
         assertThat(records.findById(recordId)).isEmpty();
         assertThat(topics.findById(topicId)).isEmpty();
-        assertThat(pinnedPractices.findById(practiceId)).isEmpty();
         assertThat(workSources.existsByRecordId(recordId)).isFalse();
         assertThat(works.countByUserId(session.userId())).isEqualTo(1);
     }

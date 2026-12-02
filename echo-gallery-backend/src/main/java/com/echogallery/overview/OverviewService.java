@@ -224,7 +224,7 @@ public class OverviewService {
             ExperimentRecord latestRecord,
             long explorationRecordCount) {
         String summary = latestRecord == null ? "" : java.util.stream.Stream.of(
-                latestRecord.getContent(), latestRecord.getTitle(), latestRecord.getPracticeText())
+                latestRecord.getContent(), latestRecord.getTitle())
                 .filter(value -> value != null && !value.isBlank()).findFirst().orElse("");
         return new OverviewResponse.ExperimentTryResponse(
                 experiment.getId(),

@@ -11,20 +11,20 @@ import org.junit.jupiter.api.Test;
 
 class ExperimentRecordTests {
     @Test
-    void editingOneRecordDoesNotChangeAnotherRecordsPracticeOrRequestIdentity() {
-        var experiment = Experiment.builder().title("畫畫").build();
+    void editingOneRecordDoesNotChangeAnotherRecordsContentOrRequestIdentity() {
+        var experiment = Experiment.builder().title("測試實驗").build();
         var date = LocalDate.of(2026, 1, 2);
         var firstId = UUID.randomUUID();
-        var original = new ExperimentRecordDraft(new ExperimentRecordText(null, "第一次", "先畫五分鐘"),
+        var original = new ExperimentRecordDraft(new ExperimentRecordText(null, "原始內容"),
                 date, false, true, null);
         var first = new ExperimentRecord(experiment, firstId, "a".repeat(64), original);
         var second = new ExperimentRecord(experiment, UUID.randomUUID(), "b".repeat(64), original);
 
-        first.apply(new ExperimentRecordDraft(new ExperimentRecordText(null, "有新的理解", "先畫十分鐘"),
+        first.apply(new ExperimentRecordDraft(new ExperimentRecordText(null, "更新內容"),
                 date, true, true, ExperimentRecordDraft.Highlight.GAIN));
 
-        assertEquals("先畫十分鐘", first.getPracticeText());
-        assertEquals("先畫五分鐘", second.getPracticeText());
+        assertEquals("更新內容", first.getContent());
+        assertEquals("原始內容", second.getContent());
         assertEquals(firstId, first.getCreateRequestId());
         assertEquals("a".repeat(64), first.getCreatePayloadHash());
         assertTrue(first.isUnderstandingNode());

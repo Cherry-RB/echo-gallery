@@ -61,8 +61,6 @@ const tasks = useQuery({
 const contextExperimentId = computed(() => recordSourceTask.value?.experiment.id)
 const contextExperiment = useQuery({ queryKey: computed(() => ['experiment', contextExperimentId.value]), queryFn: () => experimentApi.getExperiment(contextExperimentId.value!), enabled: computed(() => recordEditorVisible.value && contextExperimentId.value != null && props.experiment?.id !== contextExperimentId.value) })
 const contextTopics = useQuery({ queryKey: computed(() => ['experiment-topics', contextExperimentId.value]), queryFn: () => experimentApi.getTopics(contextExperimentId.value!), enabled: computed(() => recordEditorVisible.value && contextExperimentId.value != null) })
-const contextPractices = useQuery({ queryKey: computed(() => ['experiment-practices', contextExperimentId.value]), queryFn: () => experimentApi.getPinnedPractices(contextExperimentId.value!), enabled: computed(() => recordEditorVisible.value && contextExperimentId.value != null) })
-const contextRecentPractices = useQuery({ queryKey: computed(() => ['experiment-recent-practices', contextExperimentId.value]), queryFn: () => experimentApi.getRecentPractices(contextExperimentId.value!), enabled: computed(() => recordEditorVisible.value && contextExperimentId.value != null) })
 const editorDirection = computed(() => props.experiment?.id === contextExperimentId.value ? props.desiredOutcome : contextExperiment.data.value?.desiredOutcome)
 const statusLabel = computed(() => ({ ACTIVE: '啟用', PAUSED: '暫停', RETIRED: '退役' })[status.value])
 const selectedFeeling = computed(() => feelings.data.value?.find(item => item.id === feelingId.value))
@@ -111,12 +109,23 @@ const setTaskStatus = async (task: ExperimentTaskDto, nextStatus: ExperimentTask
 }
 const deleteTask = async (task: ExperimentTaskDto) => {
   try {
-    await ElMessageBox.confirm('任務牌與三類回饋計數都會永久移除；既有探索紀錄會保留，但不再顯示來源任務。', '永久刪除任務牌', { confirmButtonText: '永久刪除', cancelButtonText: '取消', type: 'warning' })
+    const recordNotice = task.recordCount > 0
+      ? `此任務已關聯 ${task.recordCount} 筆探索紀錄。永久刪除會移除任務牌與回饋；探索紀錄會保留，但不再顯示關聯任務。`
+      : '永久刪除會移除任務牌與所有回饋。'
+    await ElMessageBox.confirm(`${recordNotice} 此操作無法復原。若只是暫時不使用，建議改為退役。`, '永久刪除任務牌', {
+      confirmButtonText: '永久刪除',
+      cancelButtonText: '改為退役',
+      distinguishCancelAndClose: true,
+      type: 'warning',
+    })
     await experimentTaskApi.delete(task.id)
     await invalidateTasks()
     if ((tasks.data.value?.content.length ?? 0) === 1 && page.value > 0) page.value--
     ElMessage.success('已永久刪除任務牌')
-  } catch (error) { if (error !== 'cancel' && error !== 'close') ElMessage.error('刪除任務牌失敗') }
+  } catch (error) {
+    if (error === 'cancel') await setTaskStatus(task, 'RETIRED')
+    else if (error !== 'close') ElMessage.error('刪除任務牌失敗')
+  }
 }
 const feedback = async (task: ExperimentTaskDto, outcome: ExperimentTaskOutcome) => {
   if (feedbackBusyId.value != null || Object.values(feedbackContexts.value).some(context => context.undoBusy)) return
@@ -163,7 +172,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
   createAttempt ??= { requestId: crypto.randomUUID(), payload }
   recordSaving.value = true
   try {
-    await experimentApi.createRecord(task.experiment.id, { ...value, sourceTaskCardId: task.id, requestId: createAttempt.requestId })
+    await experimentApi.createRecord(task.experiment.id, { ...value, linkedTaskCardId: task.id, requestId: createAttempt.requestId })
     await Promise.all([
       client.invalidateQueries({ queryKey: ['experiment-records', task.experiment.id] }),
       client.invalidateQueries({ queryKey: ['experiment-task-records', task.id] }),
@@ -220,7 +229,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
 
   <ExperimentTaskFormDialog v-model="taskFormVisible" :task="editingTask" :fixed-experiment="experiment" :initial-experiment-id="experimentId" :initial-feeling-id="selectedFeeling && !selectedFeeling.archived ? selectedFeeling.id : undefined" @saved="invalidateTasks" />
   <NourishmentFeelingManagerDialog v-if="standalone" v-model="feelingManagerVisible" />
-  <ExperimentRecordEditor :model-value="recordEditorVisible" :saving="recordSaving" :direction="editorDirection" :initial-practice-text="recordSourceTask?.title" :pinned-practices="contextPractices.data.value?.map(item => item.content)" :recent-practices="contextRecentPractices.data.value" :topic-options="contextTopics.data.value ?? []" :topics-loading="contextTopics.isPending.value" :topics-error="contextTopics.isError.value" :task-context="recordTaskContext" @update:model-value="recordEditorVisible = $event" @retry-topics="contextTopics.refetch()" @undo-feedback="recordSourceTask && undoFeedback(recordSourceTask)" @save="saveRecord" />
+  <ExperimentRecordEditor :model-value="recordEditorVisible" :saving="recordSaving" :direction="editorDirection" :task-options="recordSourceTask ? [recordSourceTask] : []" :topic-options="contextTopics.data.value ?? []" :topics-loading="contextTopics.isPending.value" :topics-error="contextTopics.isError.value" :task-context="recordTaskContext" @update:model-value="recordEditorVisible = $event" @retry-topics="contextTopics.refetch()" @undo-feedback="recordSourceTask && undoFeedback(recordSourceTask)" @save="saveRecord" />
 </template>
 
 <style scoped>

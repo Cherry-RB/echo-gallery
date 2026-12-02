@@ -38,7 +38,7 @@ const readerVisible = ref(false)
 const readingRecord = ref<import('../../types/experiment').ExperimentRecordDto | null>(null)
 const recordStatistics = useQuery({
   queryKey: computed(() => ['experiment-task-records', props.task.id]),
-  queryFn: () => experimentTaskApi.listSourceRecords(props.task.id, 0, 50),
+  queryFn: () => experimentTaskApi.listLinkedRecords(props.task.id, 0, 50),
   enabled: computed(() => recordHistoryVisible.value),
   staleTime: 0,
 })
@@ -47,8 +47,8 @@ const clickFeedback = (outcome: ExperimentTaskOutcome) => {
   else emit('feedback', props.task, outcome)
 }
 const feedbackTotal = computed(() => props.task.positiveCount + props.task.neutralCount + props.task.negativeCount)
-const recordLabel = (record: { title: string | null; practiceText: string | null; content: string | null }) =>
-  record.title || record.practiceText || record.content || '未命名探索紀錄'
+const recordLabel = (record: { title: string | null; content: string | null }) =>
+  record.title || record.content || '未命名探索紀錄'
 const openRecordReader = (record: import('../../types/experiment').ExperimentRecordDto) => {
   readingRecord.value = record
   readerVisible.value = true
@@ -63,7 +63,7 @@ const command = (value: string) => {
 <template>
   <article class="task-card" :class="{ 'task-card-inactive': task.status !== 'ACTIVE' }">
     <header class="task-card-header">
-      <div class="task-feeling">
+      <div v-if="task.nourishmentFeeling" class="task-feeling">
         <span>想感到</span>
         <span class="task-feeling-badge" :title="task.nourishmentFeeling.name"><NourishmentFeelingBadge :name="task.nourishmentFeeling.name" :color="task.nourishmentFeeling.colorKey" :archived="task.nourishmentFeeling.archived" /></span>
         <span v-if="task.status !== 'ACTIVE'" class="task-status">{{ statusLabel(task.status) }}</span>
@@ -81,7 +81,7 @@ const command = (value: string) => {
     <footer class="task-footer">
       <div class="task-actions">
         <div class="task-action-group">
-          <button type="button" class="task-record task-feedback-trigger" @click="feedbackVisible = true">
+          <button v-if="task.nourishmentFeeling" type="button" class="task-record task-feedback-trigger" @click="feedbackVisible = true">
             <span>{{ task.status === 'ACTIVE' && !readOnly ? '＋回饋' : '查看回饋' }}</span>
             <RecordCount :count="feedbackTotal" />
           </button>
@@ -105,13 +105,14 @@ const command = (value: string) => {
 
   </article>
   <AppDialog v-model="feedbackVisible" title="回饋" pattern="compact-form" width="min(420px, calc(100vw - 32px))">
-    <p class="feedback-dialog-question">這次符合預期嗎？</p>
-    <div class="feedback-actions feedback-actions--dialog" role="group" aria-label="選擇本次回饋">
+    <p v-if="task.nourishmentFeeling" class="feedback-dialog-question">這次符合預期嗎？</p>
+    <div v-if="task.nourishmentFeeling" class="feedback-actions feedback-actions--dialog" role="group" aria-label="選擇本次回饋">
       <button v-for="item in ([['POSITIVE', task.positiveCount, '↗', '有感到目標感受'], ['NEUTRAL', task.neutralCount, '→', '說不上來'], ['NEGATIVE', task.negativeCount, '↘', '感到相反']] as const)" :key="item[0]" type="button" :class="[`feedback-${item[0].toLowerCase()}`, { selected: recentFeedback === item[0] }]" :aria-pressed="recentFeedback === item[0]" :disabled="feedbackBusy || task.status !== 'ACTIVE' || readOnly" @click="clickFeedback(item[0])">
         <span aria-hidden="true">{{ item[2] }}</span><span>{{ item[3] }}</span><strong>{{ item[1] }}</strong>
       </button>
     </div>
-    <p v-if="task.status !== 'ACTIVE' || readOnly" class="feedback-dialog-hint">此任務目前不可新增回饋。</p>
+    <p v-if="!task.nourishmentFeeling" class="feedback-dialog-hint">這張任務沒有設定期待感受，因此不需要回饋。</p>
+    <p v-else-if="task.status !== 'ACTIVE' || readOnly" class="feedback-dialog-hint">此任務目前不可新增回饋。</p>
     <template #footer><el-button @click="feedbackVisible = false">關閉</el-button></template>
   </AppDialog>
   <HistoryDialog v-if="recordHistoryVisible" v-model="recordHistoryVisible" title="探索紀錄" :description="`由「${task.title}」留下的探索紀錄。`" width="min(620px, calc(100vw - 32px))">

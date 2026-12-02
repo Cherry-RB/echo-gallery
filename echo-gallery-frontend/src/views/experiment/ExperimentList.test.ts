@@ -68,7 +68,7 @@ describe('實驗列表操作與分頁', () => {
     await vi.waitFor(() => expect(wrapper.find('.quick-record-trigger').exists()).toBe(true))
     await wrapper.get('.quick-record-trigger').trigger('click')
     wrapper.getComponent({ name: 'ExperimentRecordEditor' }).vm.$emit('save', {
-      title: '快速紀錄', content: null, practiceText: null, recordedOn: '2026-11-24',
+      title: '快速紀錄', content: null, recordedOn: '2026-11-24',
       understandingNode: false, methodCandidate: false, highlight: 'GENERAL', topicIds: [],
     })
     await flushPromises()

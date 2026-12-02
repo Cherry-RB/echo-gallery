@@ -25,7 +25,7 @@ export interface NourishmentFeelingRequest {
 export interface ExperimentTaskDto {
   id: number
   experiment: { id: number; title: string; archived: boolean }
-  nourishmentFeeling: { id: number; name: string; colorKey: NourishmentFeelingColor; archived: boolean }
+  nourishmentFeeling: { id: number; name: string; colorKey: NourishmentFeelingColor; archived: boolean } | null
   title: string
   description: string | null
   status: ExperimentTaskStatus
@@ -40,13 +40,13 @@ export interface ExperimentTaskDto {
 
 export interface ExperimentTaskCreateRequest {
   experimentId: number
-  nourishmentFeelingId: number
+  nourishmentFeelingId?: number | null
   title: string
   description?: string | null
 }
 
 export interface ExperimentTaskUpdateRequest {
-  nourishmentFeelingId: number
+  nourishmentFeelingId?: number | null
   title: string
   description?: string | null
   expectedVersion: number

@@ -38,8 +38,8 @@ public class ExperimentTaskCard {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private Experiment experiment;
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "nourishment_feeling_id", nullable = false)
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "nourishment_feeling_id")
     private NourishmentFeeling nourishmentFeeling;
 
     @Column(nullable = false, length = 255)

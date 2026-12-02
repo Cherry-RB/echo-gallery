@@ -8,10 +8,10 @@ import AppDialog from '../AppDialog.vue'
 import type { ExperimentRecordDto } from '../../types/experiment'
 
 const record: ExperimentRecordDto = {
-  id: 1, title: '每日練習', content: '今天畫了十分鐘。', practiceText: '先畫五分鐘。',
+  id: 1, title: '每日練習', content: '今天畫了十分鐘。',
   recordedOn: '2026-11-21', understandingNode: true, methodCandidate: false, highlight: 'GAIN',
   version: 0, createdAt: '2026-11-21T01:00:00Z', updatedAt: '2026-11-21T02:00:00Z',
-  topics: [], sourceTaskCard: null,
+  topics: [], linkedTaskCard: null,
 }
 const wrappers: Array<{ unmount: () => void }> = []
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
@@ -45,16 +45,16 @@ describe('探索紀錄的閱讀與輸入', () => {
     expect(wrapper.emitted('read')).toBeUndefined()
   })
 
-  it('重用做法的新增草稿只預填做法，其餘欄位使用新增預設值', async () => {
-    const wrapper = mount(Editor, { props: { modelValue: true, initialPracticeText: '先畫五分鐘' }, global })
+  it('新增草稿以內容作為主要輸入，不預填已刪除的做法欄位', async () => {
+    const wrapper = mount(Editor, { props: { modelValue: true }, global })
     wrappers.push(wrapper)
     await flushPromises()
     expect((wrapper.get('input[aria-label="紀錄標題"]').element as HTMLInputElement).value).toBe('')
     expect((wrapper.get('textarea[aria-label="紀錄內容"]').element as HTMLTextAreaElement).value).toBe('')
-    expect((wrapper.get('textarea[aria-label="紀錄做法"]').element as HTMLTextAreaElement).value).toBe('先畫五分鐘')
+    await wrapper.get('textarea[aria-label="紀錄內容"]').setValue('做法：先畫五分鐘')
     await wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.trigger('click')
     expect(wrapper.emitted('save')![0]![0]).toMatchObject({
-      title: null, content: null, practiceText: '先畫五分鐘', understandingNode: false,
+      title: null, content: '做法：先畫五分鐘', understandingNode: false,
       methodCandidate: false, highlight: 'GENERAL', topicIds: [], expectedVersion: undefined,
     })
   })
@@ -80,15 +80,14 @@ describe('探索紀錄的閱讀與輸入', () => {
   })
 
   it.each([
-    { title: '只有標題', content: null, practiceText: null },
-    { title: null, content: '只有內容', practiceText: null },
-    { title: null, content: null, practiceText: '只有做法' },
-  ])('單一欄位紀錄可完整閱讀：$title $content $practiceText', async fields => {
+    { title: '只有標題', content: null },
+    { title: null, content: '只有內容' },
+  ])('單一文字欄位紀錄可完整閱讀：$title $content', async fields => {
     const wrapper = mount(Reader, { props: { modelValue: true, record: { ...record, ...fields } }, global })
     wrappers.push(wrapper)
-    const contentSections = wrapper.findAll('.record-body, .record-practice')
-    expect(contentSections).toHaveLength(Number(Boolean(fields.content)) + Number(Boolean(fields.practiceText)))
-    expect(wrapper.get('.record-timestamps').text()).toContain('紀錄2026-11-21')
+    const contentSections = wrapper.findAll('.record-body')
+    expect(contentSections).toHaveLength(Number(Boolean(fields.content)))
+    expect(wrapper.get('.record-timestamps').text()).toContain('紀錄日期2026-11-21')
     expect(wrapper.get('.record-timestamps').text()).toContain('建立')
     expect(wrapper.get('.reader-summary').text()).not.toContain('建立')
     expect(wrapper.find('details').exists()).toBe(false)

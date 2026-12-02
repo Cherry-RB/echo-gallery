@@ -63,7 +63,8 @@ public class ExperimentTaskService {
         ExperimentTaskCard task = locked(id, userId);
         requireVersion(task, request.expectedVersion());
         NourishmentFeeling feeling;
-        if (task.getNourishmentFeeling().getId().equals(request.nourishmentFeelingId())) {
+        if (task.getNourishmentFeeling() != null
+                && task.getNourishmentFeeling().getId().equals(request.nourishmentFeelingId())) {
             feeling = task.getNourishmentFeeling();
         } else {
             feeling = selectableFeeling(request.nourishmentFeelingId(), userId);
@@ -99,6 +100,9 @@ public class ExperimentTaskService {
         if (task.getExperiment().isArchived()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "封存實驗的任務牌不可回饋");
         }
+        if (task.getNourishmentFeeling() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "未設定滋養感受的任務牌不可回饋");
+        }
         task.recordFeedback(request.outcome());
         tasks.flush();
         return response(task);
@@ -132,7 +136,7 @@ public class ExperimentTaskService {
         var taskIds = result.getContent().stream().map(ExperimentTaskCard::getId).toList();
         var recordCounts = taskIds.isEmpty()
                 ? java.util.Map.<Long, Long>of()
-                : records.countBySourceTaskCardIds(taskIds).stream()
+                : records.countByLinkedTaskCardIds(taskIds).stream()
                         .collect(java.util.stream.Collectors.toMap(ExperimentRecordRepository.TaskRecordCount::getTaskId,
                                 ExperimentRecordRepository.TaskRecordCount::getRecordCount));
         return new PageResponse<>(result.getContent().stream().map(task -> ExperimentTaskResponse.from(task,
@@ -141,7 +145,7 @@ public class ExperimentTaskService {
     }
 
     private ExperimentTaskResponse response(ExperimentTaskCard task) {
-        return ExperimentTaskResponse.from(task, records.countBySourceTaskCardId(task.getId()));
+        return ExperimentTaskResponse.from(task, records.countByLinkedTaskCardId(task.getId()));
     }
 
     private PageRequest pageRequest(int page, int size) {
@@ -166,6 +170,7 @@ public class ExperimentTaskService {
     }
 
     private NourishmentFeeling selectableFeeling(Long id, Long userId) {
+        if (id == null) return null;
         NourishmentFeeling feeling = feelings.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "滋養感受不存在"));
         if (feeling.isArchived()) {

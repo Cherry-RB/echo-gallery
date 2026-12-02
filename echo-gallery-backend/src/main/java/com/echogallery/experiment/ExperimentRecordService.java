@@ -27,6 +27,7 @@ public class ExperimentRecordService {
     private final ExperimentRecordTopicRepository recordTopics;
     private final ExperimentTopicRepository topics;
     private final ExperimentTaskService experimentTasks;
+    private final ExperimentRecordReferenceService referenceService;
     private final com.echogallery.work.WorkSourceRepository workSources;
     private final com.echogallery.goal.GoalActivityRecorder goalActivity;
 
@@ -71,24 +72,11 @@ public class ExperimentRecordService {
     }
 
     @Transactional(readOnly = true)
-    public java.util.List<String> recentPractices(Long experimentId) {
-        getOwnedExperiment(experimentId);
-        return records.findByExperimentIdAndExperimentUserIdAndPracticeTextIsNotNullOrderByCreatedAtDescIdDesc(
-                        experimentId, owner(), PageRequest.of(0, 100))
-                .stream().map(ExperimentRecord::getPracticeText)
-                .filter(value -> value != null && !value.isBlank())
-                .collect(java.util.stream.Collectors.toMap(
-                        value -> value.strip().replaceAll("\\s+", " "), value -> value.strip(),
-                        (first, ignored) -> first, java.util.LinkedHashMap::new))
-                .values().stream().limit(3).toList();
-    }
-
-    @Transactional(readOnly = true)
-    public PageResponse<ExperimentRecordResponse> listBySourceTask(Long taskId, int requestedPage, int requestedSize) {
+    public PageResponse<ExperimentRecordResponse> listByLinkedTask(Long taskId, int requestedPage, int requestedSize) {
         experimentTasks.getOwnedTask(taskId);
         int page = Math.max(0, requestedPage);
         int size = Math.max(1, Math.min(requestedSize, MAX_PAGE_SIZE));
-        var result = records.findBySourceTaskCardIdAndExperimentUserIdOrderByRecordedOnDescIdDesc(
+        var result = records.findByLinkedTaskCardIdAndExperimentUserIdOrderByRecordedOnDescIdDesc(
                 taskId, owner(), PageRequest.of(page, size));
         var topicsByRecordId = recordTopics.findByRecordIdIn(result.getContent().stream().map(ExperimentRecord::getId).toList()).stream()
                 .collect(java.util.stream.Collectors.groupingBy(link -> link.getRecord().getId(),
@@ -114,12 +102,13 @@ public class ExperimentRecordService {
             return responseWithTopics(existing.get());
         }
         var created = new ExperimentRecord(experiment, request.requestId(), hash, draft);
-        if (request.sourceTaskCardId() != null) {
-            created.setSourceTaskCard(experimentTasks.resolveRecordSource(
-                    request.sourceTaskCardId(), experimentId, owner()));
+        if (request.linkedTaskCardId() != null) {
+            created.setLinkedTaskCard(experimentTasks.resolveRecordSource(
+                    request.linkedTaskCardId(), experimentId, owner()));
         }
         created = records.saveAndFlush(created);
         var selectedTopics = replaceTopics(experiment, created, request.topicIds());
+        referenceService.replace(experimentId, created.getId(), request.references());
         goalActivity.record("EXPERIMENT_RECORD_CREATED", "experiment-record:" + created.getId(),
                 com.echogallery.goal.GoalData.Kind.EXPERIMENT, experimentId,
                 java.util.Map.of("recordId", created.getId(), "recordedOn", created.getRecordedOn().toString()));
@@ -133,13 +122,12 @@ public class ExperimentRecordService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆紀錄已有較新內容，請保留草稿後重新載入");
         }
         record.apply(request.draft());
-        if (request.sourceTaskCardId() != null) {
-            record.setSourceTaskCard(experimentTasks.resolveRecordSource(
-                    request.sourceTaskCardId(), experimentId, owner()));
-        }
+        record.setLinkedTaskCard(request.linkedTaskCardId() == null ? null
+                : experimentTasks.resolveRecordSource(request.linkedTaskCardId(), experimentId, owner()));
         var selectedTopics = request.topicIds() == null
                 ? topicResponses(record)
                 : replaceTopics(record.getExperiment(), record, request.topicIds());
+        referenceService.replace(experimentId, recordId, request.references());
         records.flush();
         return ExperimentRecordResponse.from(record, selectedTopics);
     }
@@ -202,9 +190,10 @@ public class ExperimentRecordService {
     private static String hash(ExperimentRecordRequest request) {
         try {
             String value = String.join("\u0000", String.valueOf(request.title()), String.valueOf(request.content()),
-                    String.valueOf(request.practiceText()), String.valueOf(request.recordedOn()),
+                    String.valueOf(request.recordedOn()),
                     String.valueOf(request.understandingNode()), String.valueOf(request.methodCandidate()),
-                    String.valueOf(request.highlight()), String.valueOf(request.sourceTaskCardId()),
+                    String.valueOf(request.highlight()), String.valueOf(request.linkedTaskCardId()),
+                    String.valueOf(request.references()),
                     String.valueOf(request.topicIds() == null
                             ? java.util.List.of()
                             : request.topicIds().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList()));

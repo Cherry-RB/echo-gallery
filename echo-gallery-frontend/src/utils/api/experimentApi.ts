@@ -12,7 +12,6 @@ import type {
   ExperimentRecordDto,
   ExperimentRecordRequest,
   ExperimentTopicDto,
-  ExperimentPinnedPracticeDto,
   ExperimentRecordReferenceDto,
   ExperimentRecordReferenceRequest,
 } from '../../types/experiment'
@@ -47,7 +46,6 @@ export const experimentApi = {
   getRecord(experimentId: number, recordId: number): Promise<ExperimentRecordDto> {
     return request({ url: `/experiments/${experimentId}/records/${recordId}`, method: 'GET' })
   },
-  getRecentPractices(experimentId: number): Promise<string[]> { return request({ url: `/experiments/${experimentId}/recent-practices`, method: 'GET' }) },
   createRecord(experimentId: number, data: ExperimentRecordRequest): Promise<ExperimentRecordDto> {
     return request({ url: `/experiments/${experimentId}/records`, method: 'POST', data })
   },
@@ -71,9 +69,6 @@ export const experimentApi = {
   deleteTopic(experimentId: number, topicId: number): Promise<void> { return request({ url: `/experiments/${experimentId}/topics/${topicId}`, method: 'DELETE' }) },
   getRecordTopics(experimentId: number, recordId: number): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/topics`, method: 'GET' }) },
   setRecordTopics(experimentId: number, recordId: number, topicIds: number[]): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/topics`, method: 'PUT', data: { topicIds } }) },
-  getPinnedPractices(experimentId: number): Promise<ExperimentPinnedPracticeDto[]> { return request({ url: `/experiments/${experimentId}/pinned-practices`, method: 'GET' }) },
-  pinPractice(experimentId: number, content: string, slot?: number): Promise<ExperimentPinnedPracticeDto> { return request({ url: `/experiments/${experimentId}/pinned-practices`, method: 'POST', data: { content, slot } }) },
-  unpinPractice(experimentId: number, practiceId: number): Promise<void> { return request({ url: `/experiments/${experimentId}/pinned-practices/${practiceId}`, method: 'DELETE' }) },
   getExploration(experimentId: number): Promise<ExperimentExplorationDto> {
     return request({ url: `/experiments/${experimentId}/activity`, method: 'GET' })
   },

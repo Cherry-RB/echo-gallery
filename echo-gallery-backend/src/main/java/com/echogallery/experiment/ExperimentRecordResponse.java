@@ -3,22 +3,23 @@ package com.echogallery.experiment;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 
-/** API 回傳的完整探索紀錄，不以共享方法覆寫歷史文字。 */
+/** API 回傳的完整探索紀錄，保留可選關聯任務。 */
 public record ExperimentRecordResponse(
-        Long id, String title, String content, String practiceText, LocalDate recordedOn,
+        Long id, String title, String content, LocalDate recordedOn,
         boolean understandingNode, boolean methodCandidate, ExperimentRecordDraft.Highlight highlight,
         long version, ZonedDateTime createdAt, ZonedDateTime updatedAt,
         java.util.List<ExperimentOrganizationResponses.Topic> topics,
-        SourceTaskCard sourceTaskCard) {
+        LinkedTaskCard linkedTaskCard) {
 
-    public record SourceTaskCard(
+    public record LinkedTaskCard(
             Long id, String title, String nourishmentFeelingName,
             NourishmentFeelingColor nourishmentFeelingColor) {
 
-        static SourceTaskCard from(ExperimentTaskCard task) {
+        static LinkedTaskCard from(ExperimentTaskCard task) {
             if (task == null) return null;
-            return new SourceTaskCard(task.getId(), task.getTitle(), task.getNourishmentFeeling().getName(),
-                    task.getNourishmentFeeling().getColorKey());
+            return new LinkedTaskCard(task.getId(), task.getTitle(),
+                    task.getNourishmentFeeling() == null ? null : task.getNourishmentFeeling().getName(),
+                    task.getNourishmentFeeling() == null ? null : task.getNourishmentFeeling().getColorKey());
         }
     }
 
@@ -28,8 +29,8 @@ public record ExperimentRecordResponse(
 
     static ExperimentRecordResponse from(ExperimentRecord record, java.util.List<ExperimentOrganizationResponses.Topic> topics) {
         return new ExperimentRecordResponse(record.getId(), record.getTitle(), record.getContent(),
-                record.getPracticeText(), record.getRecordedOn(), record.isUnderstandingNode(),
+                record.getRecordedOn(), record.isUnderstandingNode(),
                 record.isMethodCandidate(), record.getHighlight(), record.getVersion(), record.getCreatedAt(),
-                record.getUpdatedAt(), topics, SourceTaskCard.from(record.getSourceTaskCard()));
+                record.getUpdatedAt(), topics, LinkedTaskCard.from(record.getLinkedTaskCard()));
     }
 }

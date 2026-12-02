@@ -29,7 +29,8 @@ public record ExperimentTaskResponse(
                 task.getId(),
                 new ExperimentSummary(task.getExperiment().getId(), task.getExperiment().getTitle(),
                         task.getExperiment().isArchived()),
-                new FeelingSummary(task.getNourishmentFeeling().getId(), task.getNourishmentFeeling().getName(),
+                task.getNourishmentFeeling() == null ? null : new FeelingSummary(
+                        task.getNourishmentFeeling().getId(), task.getNourishmentFeeling().getName(),
                         task.getNourishmentFeeling().getColorKey(), task.getNourishmentFeeling().isArchived()),
                 task.getTitle(), task.getDescription(), task.getStatus(), task.getPositiveCount(),
                 task.getNeutralCount(), task.getNegativeCount(), recordCount, task.getVersion(),

@@ -147,7 +147,7 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void deletingTaskKeepsRecordAndClearsItsOptionalSource() throws Exception {
+    void deletingTaskKeepsRecordAndClearsItsOptionalLinkedTask() throws Exception {
         String owner = register("task-source-owner");
         long feelingId = createFeeling(owner, "平靜", "MIST");
         long experimentId = createExperiment(owner, "晚間散步");
@@ -157,11 +157,11 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"走完比較安定\",\"recordedOn\":\"2026-11-29\","
                                 + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
-                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}"
+                                + "\"linkedTaskCardId\":%d,\"requestId\":\"%s\"}"
                                         .formatted(taskId, UUID.randomUUID())))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sourceTaskCard.id").value(taskId))
-                .andExpect(jsonPath("$.sourceTaskCard.nourishmentFeelingName").value("平靜"))
+                .andExpect(jsonPath("$.linkedTaskCard.id").value(taskId))
+                .andExpect(jsonPath("$.linkedTaskCard.nourishmentFeelingName").value("平靜"))
                 .andReturn().getResponse().getContentAsString();
         long recordId = json.readTree(recordBody).get("id").asLong();
 
@@ -173,11 +173,11 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
         mvc.perform(get("/api/experiments/{experimentId}/records/{recordId}", experimentId, recordId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sourceTaskCard").doesNotExist());
+                .andExpect(jsonPath("$.linkedTaskCard").doesNotExist());
     }
 
     @Test
-    void rejectsRecordSourceFromAnotherExperiment() throws Exception {
+    void rejectsLinkedTaskFromAnotherExperiment() throws Exception {
         String owner = register("task-record-owner");
         long feelingId = createFeeling(owner, "好奇", "LAVENDER");
         long firstExperiment = createExperiment(owner, "第一個實驗");
@@ -189,13 +189,13 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"content\":\"不應寫入\",\"recordedOn\":\"2026-11-29\","
                                 + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
-                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}"
+                                + "\"linkedTaskCardId\":%d,\"requestId\":\"%s\"}"
                                         .formatted(taskId, UUID.randomUUID())))
                 .andExpect(status().isBadRequest());
     }
 
     @Test
-    void listsOnlyRecordsCreatedFromTheRequestedTask() throws Exception {
+    void listsOnlyRecordsLinkedToTheRequestedTask() throws Exception {
         String owner = register("task-record-list-owner");
         String stranger = register("task-record-list-stranger");
         long feelingId = createFeeling(owner, "平靜", "LAKE");
@@ -208,7 +208,7 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(("{\"content\":\"任務一的紀錄\",\"recordedOn\":\"2026-12-01\","
                                 + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
-                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}")
+                                + "\"linkedTaskCardId\":%d,\"requestId\":\"%s\"}")
                                         .formatted(taskId, UUID.randomUUID())))
                 .andExpect(status().isOk());
         mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
@@ -216,7 +216,7 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(("{\"content\":\"另一任務的紀錄\",\"recordedOn\":\"2026-12-02\","
                                 + "\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\","
-                                + "\"sourceTaskCardId\":%d,\"requestId\":\"%s\"}")
+                                + "\"linkedTaskCardId\":%d,\"requestId\":\"%s\"}")
                                         .formatted(otherTaskId, UUID.randomUUID())))
                 .andExpect(status().isOk());
 

@@ -31,19 +31,19 @@ const taskDraft = computed(() => ({ task: form, feeling: quickCreateVisible.valu
 let confirming = false
 const experiments = useQuery({ queryKey: ['experiments', 'task-options'], queryFn: () => experimentApi.getExperiments(false, 0, 100), enabled: computed(() => props.modelValue && !props.fixedExperiment && !props.task) })
 const feelings = useQuery({ queryKey: ['nourishment-feelings', 'all'], queryFn: () => nourishmentFeelingApi.list('all'), enabled: computed(() => props.modelValue) })
-const selectableFeelings = computed(() => (feelings.data.value ?? []).filter(item => !item.archived || item.id === props.task?.nourishmentFeeling.id))
+const selectableFeelings = computed(() => (feelings.data.value ?? []).filter(item => !item.archived || item.id === props.task?.nourishmentFeeling?.id))
 
 watch(() => [props.modelValue, props.task, props.fixedExperiment] as const, ([visible, task, fixed]) => {
   if (!visible) return
   quickCreateVisible.value = false
   Object.assign(form, task ? {
     experimentId: task.experiment.id, title: task.title,
-    nourishmentFeelingId: task.nourishmentFeeling.id, description: task.description ?? '',
+    nourishmentFeelingId: task.nourishmentFeeling?.id ?? null, description: task.description ?? '',
   } : { experimentId: fixed?.id ?? props.initialExperimentId ?? null, title: '', nourishmentFeelingId: props.initialFeelingId ?? null, description: '' })
 }, { immediate: true })
 
 const experimentName = computed(() => props.task?.experiment.title ?? props.fixedExperiment?.title)
-const canSave = computed(() => Boolean(form.experimentId && form.title.trim() && form.nourishmentFeelingId && !saving.value))
+const canSave = computed(() => Boolean(form.experimentId && form.title.trim() && !saving.value))
 const selectedFeeling = computed(() => selectableFeelings.value.find(item => item.id === form.nourishmentFeelingId))
 const openFeeling = async () => {
   feelingForm.value = { name: '', description: '', colorKey: 'LAKE' }
@@ -117,13 +117,13 @@ const feelingCreated = async (created: NourishmentFeelingDto) => {
         </el-select>
       </el-form-item>
       <el-form-item label="任務名稱" required><el-input v-model="form.title" maxlength="255" placeholder="例如：讀完一章編劇書" /></el-form-item>
-      <el-form-item required class="feeling-field">
-        <template #label><span class="field-label">滋養感受</span><el-button v-if="selectableFeelings.length" link type="primary" size="small" :disabled="saving" @click="openFeeling">＋建立感受</el-button></template>
+      <el-form-item class="feeling-field">
+        <template #label><span class="field-label">期待感受（選填）</span><el-button v-if="selectableFeelings.length" link type="primary" size="small" :disabled="saving" @click="openFeeling">＋建立感受</el-button></template>
         <p v-if="feelings.isError.value" class="field-empty" role="alert">無法載入滋養感受。<el-button link type="primary" @click="feelings.refetch()">重試</el-button></p>
         <div v-else-if="!feelings.isPending.value && !selectableFeelings.length" class="feeling-empty"><span>還沒有使用中的滋養感受。</span><el-button link type="primary" :disabled="saving" @click="openFeeling">＋建立感受</el-button></div>
-        <el-select v-else ref="feelingSelect" v-model="form.nourishmentFeelingId" filterable placeholder="選擇想獲得的感受" :loading="feelings.isPending.value">
+        <el-select v-else ref="feelingSelect" v-model="form.nourishmentFeelingId" clearable filterable placeholder="不設定期待感受" :loading="feelings.isPending.value">
           <template #label><NourishmentFeelingBadge v-if="selectedFeeling" :name="selectedFeeling.name" :color="selectedFeeling.colorKey" :archived="selectedFeeling.archived" /></template>
-          <el-option v-for="item in selectableFeelings" :key="item.id" :label="item.archived ? `${item.name}（已封存）` : item.name" :value="item.id" :disabled="item.archived && item.id !== task?.nourishmentFeeling.id"><NourishmentFeelingBadge :name="item.name" :color="item.colorKey" :archived="item.archived" /></el-option>
+          <el-option v-for="item in selectableFeelings" :key="item.id" :label="item.archived ? `${item.name}（已封存）` : item.name" :value="item.id" :disabled="item.archived && item.id !== task?.nourishmentFeeling?.id"><NourishmentFeelingBadge :name="item.name" :color="item.colorKey" :archived="item.archived" /></el-option>
         </el-select>
       </el-form-item>
       <el-form-item label="補充說明（選填）"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="10000" placeholder="補充做法或想提醒自己的事。" /></el-form-item>

@@ -27,7 +27,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 探索紀錄獨立保存文字，避免修改方法設定時改寫歷史內容。 */
+/** 探索紀錄獨立保存文字，避免修改關聯任務時改寫歷史內容。 */
 @Entity
 @Table(name = "experiment_records", indexes = {
         @Index(name = "idx_exp_records_recorded", columnList = "experiment_id, recorded_on, id"),
@@ -47,18 +47,15 @@ public class ExperimentRecord {
     private Experiment experiment;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "source_task_card_id")
+    @JoinColumn(name = "linked_task_card_id")
     @OnDelete(action = OnDeleteAction.SET_NULL)
-    private ExperimentTaskCard sourceTaskCard;
+    private ExperimentTaskCard linkedTaskCard;
 
     @Column(length = 255)
     private String title;
 
     @Column(columnDefinition = "TEXT")
     private String content;
-
-    @Column(name = "practice_text", columnDefinition = "TEXT")
-    private String practiceText;
 
     @Column(name = "recorded_on", nullable = false)
     private LocalDate recordedOn;
@@ -102,14 +99,13 @@ public class ExperimentRecord {
         var value = java.util.Objects.requireNonNull(draft);
         title = value.text().title();
         content = value.text().content();
-        practiceText = value.text().practiceText();
         recordedOn = value.recordedOn();
         understandingNode = value.understandingNode();
         methodCandidate = value.methodCandidate();
         highlight = value.highlight();
     }
 
-    public void setSourceTaskCard(ExperimentTaskCard sourceTaskCard) {
-        this.sourceTaskCard = sourceTaskCard;
+    public void setLinkedTaskCard(ExperimentTaskCard linkedTaskCard) {
+        this.linkedTaskCard = linkedTaskCard;
     }
 }

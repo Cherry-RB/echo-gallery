@@ -10,6 +10,7 @@ import org.springframework.data.repository.query.Param;
 
 public interface ExperimentRecordReferenceRepository extends JpaRepository<ExperimentRecordReference, Long> {
     List<ExperimentRecordReference> findByRecordIdOrderByIdAsc(Long recordId);
+    void deleteByRecordId(Long recordId);
     Optional<ExperimentRecordReference> findByIdAndRecordId(Long id, Long recordId);
     boolean existsByCardId(Long cardId);
     @Query("select ref from ExperimentRecordReference ref join fetch ref.record record join fetch record.experiment experiment where ref.card.id = :cardId and experiment.user.id = :owner order by ref.id desc")

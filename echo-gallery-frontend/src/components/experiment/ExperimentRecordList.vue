@@ -22,7 +22,6 @@ const command = (value: string, record: ExperimentRecordDto) => {
     <article v-for="record in records" :key="record.id" class="record-index-row" role="button" tabindex="0" :aria-label="`閱讀探索紀錄：${record.title || '探索紀錄'}`" @click="emit('read', record)" @keydown.enter.self.prevent="emit('read', record)" @keydown.space.self.prevent="emit('read', record)">
       <time :datetime="record.recordedOn">{{ record.recordedOn }}</time>
       <div class="index-main"><h3>{{ record.title || '探索紀錄' }}</h3><p v-if="record.content" class="index-excerpt">{{ record.content }}</p></div>
-      <p class="index-practice"><span class="mobile-label">做法｜</span>{{ record.practiceText || '—' }}</p>
       <div class="index-tags">
         <el-tag v-for="topic in (record.topics ?? []).filter(topic => topic.id !== selectedTopicId).slice(0, 1)" :key="topic.id" size="small" type="info">{{ topic.name }}</el-tag>
         <el-tag v-if="record.understandingNode" size="small">理解節點</el-tag>
