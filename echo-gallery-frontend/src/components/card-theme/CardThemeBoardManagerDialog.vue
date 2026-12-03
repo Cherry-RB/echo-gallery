@@ -310,7 +310,7 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
               <p v-if="!candidateTags.length" class="dialog-hint"><template v-if="debouncedTagSearch">沒有符合「{{ debouncedTagSearch }}」的標籤。</template><template v-else>目前還沒有可選標籤。</template></p>
             </div>
           </template>
-          <el-pagination v-if="(tagResults.data.value?.totalPages ?? 0) > 1" small background layout="prev, pager, next" :current-page="tagPage + 1" :page-size="tagResults.data.value?.size ?? 20" :total="tagResults.data.value?.totalElements ?? 0" @current-change="(page: number) => tagPage = page - 1" />
+          <el-pagination v-if="(tagResults.data.value?.totalPages ?? 0) > 1" small background layout="prev, pager, next" :pager-count="5" :current-page="tagPage + 1" :page-size="tagResults.data.value?.size ?? 20" :total="tagResults.data.value?.totalElements ?? 0" @current-change="(page: number) => tagPage = page - 1" />
         </el-form-item>
         <el-form-item v-if="selectedTagList.length > 1" label="篩選條件" required><el-radio-group v-model="editor.tagMode"><el-radio-button value="OR">OR：任一個標籤</el-radio-button><el-radio-button value="AND">AND：全部標籤</el-radio-button></el-radio-group></el-form-item>
         <el-form-item label="主題名稱" required><div class="name-field"><el-input v-model="editor.name" maxlength="100" show-word-limit placeholder="例如：電影編劇" @input="handleNameInput" /><el-button v-if="nameMode === 'manual'" text type="primary" @click="resetAutomaticName">改回依標籤命名</el-button></div></el-form-item>
@@ -544,5 +544,16 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
 @media (max-width: 760px) {
   .directory-heading { align-items: stretch; flex-direction: column; }
   .theme-row { align-items: flex-start; }
+  .theme-form :deep(.el-radio-group) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .theme-form :deep(.el-radio-button) { min-width: 0; width: 100%; }
+  .theme-form :deep(.el-radio-button__inner) { width: 100%; padding-inline: var(--space-xs); }
+  .selected-tag-list :deep(.el-tag) { max-width: 100%; }
+  .selected-tag-list :deep(.el-tag__content) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .theme-form :deep(.el-pagination) { justify-content: center; }
+}
+
+@media (max-width: 360px) {
+  .theme-form :deep(.el-radio-group) { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .theme-form :deep(.el-radio-button .el-radio-button__inner) { border: var(--el-border); border-radius: var(--el-border-radius-base); box-shadow: none; }
 }
 </style>
