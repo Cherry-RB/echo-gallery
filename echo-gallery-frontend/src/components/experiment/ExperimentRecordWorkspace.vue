@@ -61,12 +61,16 @@ const save = useMutation({
     createAttempt ??= { requestId: crypto.randomUUID(), payload: serialized }
     return experimentApi.createRecord(props.experimentId, { ...payload, requestId: createAttempt.requestId })
   },
-  onSuccess: async record => { createAttempt = null; editing.value = null; await invalidate(); editorVisible.value = false; if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }; ElMessage.success('已儲存探索紀錄。') },
+  onSuccess: async record => { createAttempt = null; editorVisible.value = false; editing.value = null; await invalidate(); if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }; ElMessage.success('已儲存探索紀錄。') },
   onError: error => { if (!editing.value && axios.isAxiosError(error) && [400, 422].includes(error.response?.status ?? 0)) createAttempt = null; ElMessage.error(error instanceof Error && error.message.startsWith('新增紀錄') ? error.message : '儲存失敗，請稍後再試。') },
 })
 const openCreate = () => { createAttempt = null; editing.value = null; editorVisible.value = true }
 const repeat = () => { createAttempt = null; editing.value = null; editorVisible.value = true }
-const openEdit = (record: ExperimentRecordDto) => { editing.value = record; editorVisible.value = true }
+const openEdit = (record: ExperimentRecordDto) => {
+  client.removeQueries({ queryKey: ['experiment-record-references', props.experimentId, record.id], exact: true })
+  editing.value = record
+  editorVisible.value = true
+}
 const openRead = (record: ExperimentRecordDto) => { reading.value = record; readerVisible.value = true }
 const editFromReader = () => { if (!reading.value) return; returnToReader.value = true; readerVisible.value = false; openEdit(reading.value) }
 const handleEditorVisibility = (visible: boolean) => { editorVisible.value = visible; if (!visible && returnToReader.value && reading.value) { readerVisible.value = true; returnToReader.value = false } }
@@ -171,7 +175,7 @@ const remove = async (record: ExperimentRecordDto) => {
   </section>
   <ExperimentTopicManagerDialog v-model="topicManagerVisible" :experiment-id="experimentId" />
   <ExperimentRecordReader v-model="readerVisible" :record="reading" :experiment-id="experimentId" :direction="desiredOutcome" @edit="editFromReader" />
-  <ExperimentRecordEditor :model-value="editorVisible" :record="editing" :references="editingReferences.data.value ?? []" :task-options="(tasks.data.value?.content ?? []) as ExperimentTaskDto[]" :saving="save.isPending.value" :direction="desiredOutcome" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
+  <ExperimentRecordEditor :model-value="editorVisible" :record="editing" :references="editingReferences.data.value" :references-loading="editing != null && editingReferences.isPending.value" :references-error="editing != null && editingReferences.isError.value" :task-options="(tasks.data.value?.content ?? []) as ExperimentTaskDto[]" :saving="save.isPending.value" :direction="desiredOutcome" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-references="editingReferences.refetch()" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
 </template>
 
 <style scoped>

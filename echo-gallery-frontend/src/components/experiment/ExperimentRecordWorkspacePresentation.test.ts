@@ -72,4 +72,42 @@ describe('探索紀錄工作區', () => {
     await flushPromises()
     expect(api.createRecord).toHaveBeenCalledWith(8, expect.objectContaining({ content: '做法：先畫五分鐘', requestId: expect.any(String) }))
   })
+
+  it('編輯時先等待最新參考資料，載入後把卡片標題交給編輯器', async () => {
+    let resolveReferences!: (references: unknown[]) => void
+    api.getRecordReferences.mockImplementationOnce(() => new Promise(resolve => { resolveReferences = resolve }))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const editor = {
+      name: 'ExperimentRecordEditor',
+      props: ['modelValue', 'record', 'references', 'referencesLoading', 'referencesError'],
+      emits: ['save', 'retryReferences', 'update:modelValue'],
+      template: '<div />',
+    }
+    const card = {
+      name: 'ExperimentRecordCard',
+      props: ['record'],
+      emits: ['edit'],
+      template: '<button @click="$emit(\'edit\', record)">編輯</button>',
+    }
+    const wrapper = mount(Workspace, {
+      props: { experimentId: 8 },
+      global: {
+        plugins: [ElementPlus, [VueQueryPlugin, { queryClient }]],
+        stubs: { ExperimentRecordReader: true, ExperimentRecordEditor: editor, ExperimentRecordCard: card, ExperimentTopicManagerDialog: true },
+      },
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '編輯')!.trigger('click')
+    await flushPromises()
+
+    const editorWrapper = wrapper.getComponent({ name: 'ExperimentRecordEditor' })
+    expect(editorWrapper.props('references')).toBeUndefined()
+    expect(editorWrapper.props('referencesLoading')).toBe(true)
+
+    resolveReferences([{ id: 4, kind: 'CARD', cardId: 12, title: '參考卡片標題', url: null, label: null, createdAt: '2026-11-21T01:00:00Z' }])
+    await flushPromises()
+    expect(editorWrapper.props('references')).toEqual([expect.objectContaining({ cardId: 12, title: '參考卡片標題' })])
+    expect(editorWrapper.props('referencesLoading')).toBe(false)
+  })
 })

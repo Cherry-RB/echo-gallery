@@ -15,6 +15,8 @@ const props = defineProps<{
   direction?: string | null
   taskOptions?: ExperimentTaskDto[]
   references?: ExperimentRecordReferenceDto[]
+  referencesLoading?: boolean
+  referencesError?: boolean
   topicOptions?: ExperimentTopicDto[]
   topicsLoading?: boolean
   topicsError?: boolean
@@ -30,6 +32,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   save: [value: ExperimentRecordRequest]
+  retryReferences: []
   retryTopics: []
   undoFeedback: []
 }>()
@@ -46,44 +49,56 @@ const writingHelpVisible = ref(false)
 const contentField = ref<{ focus: () => void }>()
 const advancedOpen = ref(false)
 const cardPickerVisible = ref(false)
-const referenceEntries = ref<ExperimentRecordReferenceRequest[]>([])
-const referencesHydrated = ref(false)
+type ReferenceDraft = ExperimentRecordReferenceRequest & { title?: string | null }
+const referenceEntries = ref<ReferenceDraft[]>([])
+
+const toReferenceDrafts = (references: ExperimentRecordReferenceDto[]): ReferenceDraft[] => references.map(reference => ({
+  kind: reference.kind,
+  cardId: reference.cardId,
+  title: reference.title,
+  url: reference.url,
+  label: reference.label,
+}))
 
 watch(() => [props.modelValue, props.record] as const, ([visible, record]) => {
   if (!visible) return
   writingHelpVisible.value = false
   advancedOpen.value = false
-  referencesHydrated.value = false
-  referenceEntries.value = (props.references ?? []).map(reference => ({ kind: reference.kind, cardId: reference.cardId, url: reference.url, label: reference.label }))
-  referencesHydrated.value = Boolean(props.references)
+  referenceEntries.value = record && props.references ? toReferenceDrafts(props.references) : []
   Object.assign(form, record
     ? { title: record.title ?? '', content: record.content ?? '', recordedOn: record.recordedOn, understandingNode: record.understandingNode, methodCandidate: record.methodCandidate, highlight: record.highlight, topicIds: record.topics?.map(topic => topic.id) ?? [], linkedTaskCardId: record.linkedTaskCard?.id ?? null, references: referenceEntries.value, expectedVersion: record.version }
     : { title: '', content: '', recordedOn: today(), understandingNode: false, methodCandidate: false, highlight: 'GENERAL', topicIds: [], linkedTaskCardId: props.taskContext?.task.id ?? null, references: referenceEntries.value, expectedVersion: undefined })
 }, { immediate: true })
 
 watch(() => props.references, references => {
-  if (!props.modelValue || referencesHydrated.value || !references) return
-  referenceEntries.value = references.map(reference => ({ kind: reference.kind, cardId: reference.cardId, url: reference.url, label: reference.label }))
+  if (!props.modelValue || !props.record || !references) return
+  referenceEntries.value = toReferenceDrafts(references)
   form.references = referenceEntries.value
-  referencesHydrated.value = true
 })
 
+const referencesReady = computed(() => !props.record || props.references !== undefined)
 const hasText = computed(() => [form.title, form.content].some(value => Boolean(value?.trim())))
-const canSave = computed(() => hasText.value && Boolean(form.recordedOn) && !props.saving)
+const canSave = computed(() => referencesReady.value && hasText.value && Boolean(form.recordedOn) && !props.saving)
 const highlights: Array<{ value: ExperimentRecordHighlight; label: string }> = [
   { value: 'GENERAL', label: '一般' }, { value: 'GAIN', label: '有所收穫' },
   { value: 'CHALLENGE_OVERCOME', label: '克服困難' }, { value: 'PEAK_EXPERIENCE', label: '高峰體驗' },
 ]
 const submit = () => {
   if (!canSave.value) return
-  emit('save', { ...form, title: form.title?.trim() || null, content: form.content?.trim() || null, references: referenceEntries.value })
+  const references = referenceEntries.value.map(reference => ({
+    kind: reference.kind,
+    cardId: reference.cardId,
+    url: reference.url,
+    label: reference.label,
+  }))
+  emit('save', { ...form, title: form.title?.trim() || null, content: form.content?.trim() || null, references })
 }
 const addCardReferences = (cards: CardDto[]) => {
   for (const card of cards) {
     const cardId = Number(card.id)
     if (!Number.isSafeInteger(cardId) || cardId <= 0) continue
     if (!referenceEntries.value.some(reference => reference.kind === 'CARD' && reference.cardId === cardId)) {
-      referenceEntries.value.push({ kind: 'CARD', cardId })
+      referenceEntries.value.push({ kind: 'CARD', cardId, title: card.title })
     }
   }
   cardPickerVisible.value = false
@@ -95,7 +110,7 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
 </script>
 
 <template>
-  <AppDialog class="record-dialog" :model-value="modelValue" :title="dialogTitle" :busy="saving" :draft="form" width="min(680px, calc(100vw - 32px))" scroll-body @opened="contentField?.focus()" @update:model-value="emit('update:modelValue', $event)">
+  <AppDialog class="record-dialog" :model-value="modelValue" :title="dialogTitle" :busy="saving" :draft="form" :draft-ready="referencesReady" width="min(680px, calc(100vw - 32px))" scroll-body @opened="referencesReady && contentField?.focus()" @update:model-value="emit('update:modelValue', $event)">
     <section v-if="taskContext" class="task-context" aria-live="polite">
       <div class="task-context-heading">
         <strong v-if="taskContext.feedbackUndone">剛才的回饋已復原</strong>
@@ -107,7 +122,11 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
       <p v-if="taskContext.undoMessage" class="undo-message">{{ taskContext.undoMessage }}</p>
       <p v-if="taskContext.outcome">{{ taskContext.feedbackUndone ? '回饋已撤回，仍可選擇留下探索紀錄。' : '回饋已保存；沒有想記的內容，可以直接略過。' }}</p>
     </section>
-    <el-form class="app-record-form record-form" label-position="top" :disabled="saving" @submit.prevent="submit">
+    <div v-if="record && !referencesReady" class="reference-load-state" :class="{ error: referencesError }" :role="referencesError ? 'alert' : 'status'">
+      <span>{{ referencesError ? '無法載入既有參考資料，重新載入後才能安全編輯。' : '正在載入既有參考資料…' }}</span>
+      <el-button v-if="referencesError" link type="primary" :loading="referencesLoading" @click="emit('retryReferences')">重新載入</el-button>
+    </div>
+    <el-form class="app-record-form record-form" label-position="top" :disabled="saving || !referencesReady" @submit.prevent="submit">
       <el-form-item label="內容" class="record-content-field">
         <el-input ref="contentField" v-model="form.content" type="textarea" :rows="5" maxlength="10000" aria-label="紀錄內容" placeholder="記下這次做了什麼、發現什麼，或讀到什麼值得再試。" />
         <div class="content-assistance"><FieldCounter v-if="form.content" :value="form.content" :limit="10000" /><button type="button" class="writing-help" :disabled="saving" :aria-expanded="writingHelpVisible" @click="writingHelpVisible = !writingHelpVisible">不知道怎麼寫？</button></div>
@@ -147,7 +166,7 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
           <el-form-item label="參考資料">
             <div class="reference-editor">
               <div v-for="(reference, index) in referenceEntries" :key="`${reference.kind}-${reference.cardId ?? reference.url}-${index}`" class="reference-editor-row">
-                <template v-if="reference.kind === 'CARD'"><span>收藏卡片 #{{ reference.cardId }}</span></template>
+                <template v-if="reference.kind === 'CARD'"><span class="reference-card-title">{{ reference.title || `收藏卡片 #${reference.cardId}` }}</span></template>
                 <template v-else><el-input v-model="reference.url" placeholder="https://…" aria-label="參考網址" /><el-input v-model="reference.label" placeholder="名稱（選填）" aria-label="參考名稱" /></template>
                 <el-button link type="danger" @click="removeReference(index)">移除</el-button>
               </div>
@@ -183,9 +202,12 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
 .writing-examples { margin-top: var(--space-xs); }
 .writing-help { padding: 0; border: 0; background: transparent; color: var(--el-color-primary); font: inherit; font-size: var(--type-meta); line-height: var(--leading-ui); cursor: pointer; }
 .writing-help:disabled { opacity: .6; cursor: default; }
+.reference-load-state { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); margin-bottom: var(--space-md); padding: var(--space-sm); border: 1px solid var(--el-color-primary-light-8); border-radius: var(--radius-md); background: var(--el-color-primary-light-9); color: var(--el-text-color-regular); font-size: var(--type-secondary); }
+.reference-load-state.error { border-color: var(--el-color-danger-light-8); background: var(--el-color-danger-light-9); }
 .reference-editor { display: grid; gap: var(--space-xs); width: 100%; }
 .reference-editor-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); padding: var(--space-xs); border-radius: var(--radius-sm); background: var(--el-fill-color-lighter); }
 .reference-editor-row :deep(.el-input) { flex: 1 1 180px; }
+.reference-card-title { min-width: 0; flex: 1; overflow-wrap: anywhere; }
 .reference-editor-actions { display: flex; gap: var(--space-sm); }
 .record-essential-fields { display: grid; grid-template-columns: minmax(210px, .65fr) minmax(0, 1.35fr); gap: 0 var(--space-md); }
 .record-essential-fields :deep(.el-form-item:last-child) { margin-bottom: var(--space-md); }

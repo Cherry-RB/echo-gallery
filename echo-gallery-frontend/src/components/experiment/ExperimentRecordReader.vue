@@ -54,7 +54,7 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
 </script>
 
 <template>
-  <AppDialog :model-value="modelValue" :title="record?.title || '探索紀錄'" class="record-dialog record-reader-dialog" width="min(680px, calc(100vw - 32px))" @update:model-value="emit('update:modelValue', $event)">
+  <AppDialog :model-value="modelValue" :title="record?.title || '探索紀錄'" class="record-dialog record-reader-dialog" width="min(680px, calc(100vw - 32px))" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <article v-if="record" class="record-reading">
       <div v-if="record.linkedTaskCard" class="source-task-context">
         <span>關聯任務：</span><strong>{{ record.linkedTaskCard.title }}</strong>

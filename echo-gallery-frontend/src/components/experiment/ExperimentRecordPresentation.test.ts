@@ -17,7 +17,7 @@ const wrappers: Array<{ unmount: () => void }> = []
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 const dialogStub = {
-  name: 'AppDialog', props: ['modelValue', 'title', 'draft', 'busy'], emits: ['opened', 'update:modelValue'],
+  name: 'AppDialog', props: ['modelValue', 'title', 'draft', 'draftReady', 'busy', 'scrollBody'], emits: ['opened', 'update:modelValue'],
   template: '<section v-if="modelValue"><header><slot name="header"><h2>{{ title }}</h2></slot></header><slot /><footer><slot name="footer" :request-close="() => $emit(\'update:modelValue\', false)" /></footer></section>',
 }
 const global = { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, CardPickerDialog: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }
@@ -95,6 +95,62 @@ describe('探索紀錄的閱讀與輸入', () => {
     expect(wrapper.emitted('edit')).toHaveLength(1)
   })
 
+  it('閱讀彈窗啟用可捲動內容區，避免手機版頁尾覆蓋時間資訊', () => {
+    const wrapper = mount(Reader, { props: { modelValue: true, record }, global })
+    wrappers.push(wrapper)
+    expect(wrapper.getComponent(AppDialog).props('scrollBody')).toBe('')
+  })
+
+  it('編輯時等待既有參考資料載入，並以卡片標題呈現且保存原關聯', async () => {
+    const wrapper = mount(Editor, {
+      props: { modelValue: true, record, referencesLoading: true },
+      global,
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+
+    const save = () => wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!
+    expect(wrapper.get('.reference-load-state').text()).toContain('正在載入既有參考資料')
+    expect(wrapper.getComponent(AppDialog).props('draftReady')).toBe(false)
+    expect(save().attributes('disabled')).toBeDefined()
+
+    await wrapper.setProps({
+      referencesLoading: false,
+      references: [{
+        id: 4,
+        kind: 'CARD',
+        cardId: 12,
+        title: '三國演義第 60 回',
+        url: null,
+        label: null,
+        createdAt: '2026-11-21T01:00:00Z',
+      }],
+    })
+    await flushPromises()
+
+    expect(wrapper.get('.reference-card-title').text()).toBe('三國演義第 60 回')
+    expect(wrapper.getComponent(AppDialog).props('draftReady')).toBe(true)
+    expect(save().attributes('disabled')).toBeUndefined()
+    await save().trigger('click')
+    expect(wrapper.emitted('save')![0]![0]).toMatchObject({
+      references: [{ kind: 'CARD', cardId: 12, url: null, label: null }],
+    })
+  })
+
+  it('既有參考資料載入失敗時鎖住保存並提供重試', async () => {
+    const wrapper = mount(Editor, {
+      props: { modelValue: true, record, referencesError: true },
+      global,
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+
+    expect(wrapper.get('.reference-load-state').text()).toContain('無法載入既有參考資料')
+    await wrapper.findAll('button').find(button => button.text() === '重新載入')!.trigger('click')
+    expect(wrapper.emitted('retryReferences')).toHaveLength(1)
+    expect(wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.attributes('disabled')).toBeDefined()
+  })
+
   it('內容是預設可見的主要欄位，更多整理選項預設收合', async () => {
     const wrapper = mount(Editor, { props: { modelValue: true }, global })
     wrappers.push(wrapper)
@@ -129,7 +185,7 @@ describe('探索紀錄的閱讀與輸入', () => {
       { id: 1, name: '開始阻力', pinnedSlot: 1, displayOrder: 1, createdAt: '' },
       { id: 2, name: '練習節奏', pinnedSlot: null, displayOrder: 2, createdAt: '' },
     ]
-    const wrapper = mount(Editor, { props: { modelValue: true, record: { ...record, topics: [topics[0]!] }, topicOptions: topics }, global })
+    const wrapper = mount(Editor, { props: { modelValue: true, record: { ...record, topics: [topics[0]!] }, references: [], topicOptions: topics }, global })
     wrappers.push(wrapper)
     await flushPromises()
     const topicSelect = wrapper.findAllComponents(ElSelect).find(item => item.props('placeholder') === '選擇主題')!
