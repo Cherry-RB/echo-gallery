@@ -20,7 +20,8 @@ export function useCardWanderSession(sessionId: string) {
 
   const currentCardId = computed(() => session.value?.cardIds[session.value.currentIndex] ?? null)
   const canGoPrevious = computed(() => (session.value?.currentIndex ?? 0) > 0)
-  const canGoNext = computed(() => session.value !== null)
+  const canGoNext = computed(() => Boolean(session.value
+    && (session.value.currentIndex < session.value.cardIds.length - 1 || session.value.hasMore)))
 
   function persist(next: CardWanderSession) {
     session.value = next
@@ -31,8 +32,9 @@ export function useCardWanderSession(sessionId: string) {
     error.value = ''
     isLoadingNext.value = true
     try {
-      const page = await cardApi.getRandomCards({ pageSize: 1, ...(themeBoardId ? { themeBoardId } : {}) })
-      const next = createCardWanderSession(page, scope, themeBoardId)
+      const seed = crypto.randomUUID()
+      const page = await cardApi.getRandomCards({ pageSize: 1, seed, ...(themeBoardId ? { themeBoardId } : {}) })
+      const next = createCardWanderSession(page, scope, seed, themeBoardId)
       persist(next)
       return next.cardIds[0] ?? null
     } catch {
@@ -51,20 +53,26 @@ export function useCardWanderSession(sessionId: string) {
       return next.cardIds[next.currentIndex]
     }
     if (isLoadingNext.value) return null
+    if (!session.value.hasMore) {
+      error.value = '本輪已看完，可重新隨機一輪。'
+      return null
+    }
 
     error.value = ''
     isLoadingNext.value = true
     try {
       const page = await cardApi.getRandomCards({
         pageSize: 1,
+        seed: session.value.seed,
+        cursor: session.value.nextCursor,
         ...(session.value.themeBoardId ? { themeBoardId: session.value.themeBoardId } : {}),
       })
       const nextCard = page.content[0]
       if (!nextCard) {
-        error.value = '目前沒有其他可漫遊的卡片。'
+        error.value = '本輪已看完，可重新隨機一輪。'
         return null
       }
-      const expanded = appendRandomCard(session.value, nextCard)
+      const expanded = appendRandomCard(session.value, nextCard, page)
       const next = { ...expanded, currentIndex: session.value.currentIndex + 1 }
       persist(next)
       return next.cardIds[next.currentIndex]

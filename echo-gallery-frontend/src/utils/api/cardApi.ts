@@ -11,7 +11,7 @@ export const cardApi = {
             data
         });
     },
-    getRandomCards(data: { pageSize: number, startId?: number, cursorId?: number, themeBoardId?: number }): Promise<RandomCardPageResponse> {
+    getRandomCards(data: { pageSize: number, seed: string, cursor?: string, themeBoardId?: number }): Promise<RandomCardPageResponse> {
         return request({
             url: "/cards/random",
             method: "POST",

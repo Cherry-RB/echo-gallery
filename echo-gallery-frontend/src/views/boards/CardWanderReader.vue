@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, ArrowRight, RefreshRight, Tickets } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, RefreshRight, Tickets, TopRight } from '@element-plus/icons-vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -37,6 +37,11 @@ const { data: card, isLoading, isError, refetch } = useQuery({
 })
 
 const isUnavailable = computed(() => Boolean(card.value?.isArchived))
+const sourceDomain = computed(() => {
+  if (!card.value?.url) return ''
+  try { return new URL(card.value.url).hostname.replace(/^www\./, '') }
+  catch { return '外部來源' }
+})
 
 function readerQuery() {
   return {
@@ -123,7 +128,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
         <div class="reader-navigation-actions">
           <span class="reader-scope">{{ scopeLabel }}</span>
           <el-button :icon="ArrowLeft" :disabled="!canGoPrevious" @click="movePrevious">上一張</el-button>
-          <el-button v-if="!session" :icon="RefreshRight" type="primary" @click="restart">重新開始</el-button>
+          <el-button v-if="!session || !canGoNext" :icon="RefreshRight" type="primary" :loading="isLoadingNext" @click="restart">重新隨機</el-button>
           <el-button v-else :icon="ArrowRight" type="primary" :loading="isLoadingNext" @click="moveNext">下一張</el-button>
           <el-button :icon="Tickets" plain @click="openDetail">查看完整詳情</el-button>
         </div>
@@ -170,8 +175,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
       </section>
 
       <section v-if="card.url" class="reader-source" aria-label="來源連結">
-        <span>來源</span>
-        <a :href="card.url" target="_blank" rel="noopener noreferrer">{{ card.url }}</a>
+        <span>來源：{{ sourceDomain }}</span>
+        <el-button tag="a" :icon="TopRight" type="primary" plain size="small" :href="card.url" target="_blank" rel="noopener noreferrer">開啟來源</el-button>
       </section>
 
       <p v-if="!card.cardNote && !card.content && !card.url" class="reader-empty-copy">這張卡片尚未留下可閱讀的內容。</p>
@@ -197,9 +202,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', handleKeydown))
 .reader-note p, .reader-content p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .reader-note p { color: var(--el-text-color-regular); font-size: var(--type-prominent); line-height: var(--leading-body); }
 .reader-content { color: var(--el-text-color-primary); font-size: var(--type-body); line-height: var(--leading-body); }
-.reader-source { display: grid; gap: var(--space-2xs); margin-top: var(--space-xl); padding-top: var(--space-md); border-top: 1px solid var(--el-border-color-lighter); }
+.reader-source { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs) var(--space-sm); margin-top: var(--space-xl); padding-top: var(--space-md); border-top: 1px solid var(--el-border-color-lighter); }
 .reader-source span { color: var(--el-text-color-secondary); font-size: var(--type-meta); }
-.reader-source a { overflow-wrap: anywhere; }
+.reader-source a { width: auto; margin: 0; text-decoration: none; }
 .reader-empty-copy { color: var(--el-text-color-secondary); }
 .reader-error { margin: var(--space-xl) 0 0; color: var(--el-color-danger); font-size: var(--type-meta); }
 @media (max-width: 760px) {

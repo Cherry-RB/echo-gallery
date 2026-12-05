@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 import javax.crypto.SecretKey;
 
@@ -230,7 +231,8 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
             createCard(token, "Random card " + index, new String[0]);
         }
 
-        JsonNode page = randomCards(token, Map.of("pageSize", 3));
+        String seed = UUID.randomUUID().toString();
+        JsonNode page = randomCards(token, Map.of("pageSize", 3, "seed", seed));
         Set<Long> seenCardIds = new HashSet<>();
         int requestCount = 1;
 
@@ -245,8 +247,8 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
             assertTrue(requestCount++ < 5, "隨機 cursor 應在有限次請求內結束");
             page = randomCards(token, Map.of(
                     "pageSize", 3,
-                    "startId", page.get("startId").asLong(),
-                    "cursorId", page.get("cursorId").asLong()));
+                    "seed", seed,
+                    "cursor", page.get("nextCursor").asText()));
         }
 
         assertEquals(7, seenCardIds.size());

@@ -95,7 +95,7 @@ class CardThemeBoardIntegrationTests extends IntegrationTestBase {
         MvcResult random = mockMvc.perform(post("/api/cards/random")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"pageSize\":20,\"themeBoardId\":%d}".formatted(themeId)))
+                        .content("{\"pageSize\":20,\"seed\":\"00000000-0000-0000-0000-000000000001\",\"themeBoardId\":%d}".formatted(themeId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content").isNotEmpty())
                 .andReturn();

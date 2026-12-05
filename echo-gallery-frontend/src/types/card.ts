@@ -32,9 +32,10 @@ export interface PageResponse<T> {
 
 export interface RandomCardPageResponse {
     content: CardDto[];
-    startId: number | null;
-    cursorId: number | null;
+    nextCursor: string;
     hasMore: boolean;
+    fingerprint: string;
+    total: number;
 }
 
 export interface TodayBatchResponse {

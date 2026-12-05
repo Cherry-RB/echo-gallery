@@ -1,13 +1,15 @@
 package com.echogallery.card;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.ZonedDateTime;
+import java.util.Base64;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -17,6 +19,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.DigestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.echogallery.tag.Tag;
@@ -125,178 +128,80 @@ public class CardService {
     public RandomCardPageResponse getRandomCards(RandomCardListRequest request) {
         Long userId = SecurityUtil.getCurrentUserId();
         int size = request.pageSize() == null ? 15 : Math.max(1, Math.min(request.pageSize(), 100));
-        Long startId = request.startId();
-        Long cursorId = request.cursorId();
-
-        if ((startId == null) != (cursorId == null)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "隨機起點與游標必須同時提供");
-        }
+        UUID seed = request.seed();
+        Specification<Card> scope;
+        String scopeKey;
 
         if (request.themeBoardId() != null) {
-            var scope = cardThemeBoardService.scope(request.themeBoardId(), userId);
-            if (scope.tagIds().isEmpty()) {
-                return new RandomCardPageResponse(List.of(), null, null, false);
+            var theme = cardThemeBoardService.scope(request.themeBoardId(), userId);
+            scopeKey = theme.id() + ":" + theme.tagMode() + ":" + theme.tagIds().stream().sorted().toList();
+            if (theme.tagIds().isEmpty()) {
+                String fingerprint = randomFingerprint(userId, seed, size, scopeKey);
+                return new RandomCardPageResponse(List.of(), "", false, fingerprint, 0);
             }
-            Specification<Card> themedSpecification = CardSearchSpecifications.withTags(
+            scope = CardSearchSpecifications.withTags(
                     userId,
-                    scope.tagIds(),
-                    scope.tagMode() == CardThemeBoardTagMode.AND ? CardSearchTagMode.AND : CardSearchTagMode.OR,
+                    theme.tagIds(),
+                    theme.tagMode() == CardThemeBoardTagMode.AND ? CardSearchTagMode.AND : CardSearchTagMode.OR,
                     false,
                     null);
-            return getRandomCards(themedSpecification, userId, size, startId, cursorId);
+        } else {
+            scopeKey = "all";
+            scope = (root, query, criteriaBuilder) -> criteriaBuilder.and(
+                    criteriaBuilder.equal(root.get("user").get("id"), userId),
+                    criteriaBuilder.isFalse(root.get("isArchived")));
         }
 
-        Pageable limit = PageRequest.of(0, size);
-        if (startId == null) {
-            long totalCards = cardRepository.countByUserIdAndIsArchivedFalse(userId);
-            if (totalCards == 0) {
-                return new RandomCardPageResponse(List.of(), null, null, false);
-            }
-
-            long randomOffset = ThreadLocalRandom.current().nextLong(totalCards);
-            Long selectedStartId = cardRepository.findActiveCardIds(
-                            userId, PageRequest.of(Math.toIntExact(randomOffset), 1))
-                    .getFirst();
-            List<Card> cards = cardRepository
-                    .findByUserIdAndIsArchivedFalseAndIdLessThanEqualOrderByIdDesc(
-                            userId, selectedStartId, limit);
-            Long nextCursorId = cards.getLast().getId();
-            boolean hasMore = cardRepository.existsByUserIdAndIsArchivedFalseAndIdLessThan(
-                    userId, nextCursorId)
-                    || cardRepository.existsByUserIdAndIsArchivedFalseAndIdGreaterThan(userId, selectedStartId);
-            return toRandomCardPage(cards, selectedStartId, nextCursorId, hasMore);
-        }
-
-        if (cursorId <= startId) {
-            List<Card> tailCards = cardRepository
-                    .findByUserIdAndIsArchivedFalseAndIdLessThanOrderByIdDesc(userId, cursorId, limit);
-            if (!tailCards.isEmpty()) {
-                Long nextCursorId = tailCards.getLast().getId();
-                boolean hasMore = cardRepository.existsByUserIdAndIsArchivedFalseAndIdLessThan(
-                        userId, nextCursorId)
-                        || cardRepository.existsByUserIdAndIsArchivedFalseAndIdGreaterThan(userId, startId);
-                return toRandomCardPage(tailCards, startId, nextCursorId, hasMore);
-            }
-
-            List<Card> wrappedCards = cardRepository
-                    .findByUserIdAndIsArchivedFalseAndIdGreaterThanOrderByIdDesc(userId, startId, limit);
-            if (wrappedCards.isEmpty()) {
-                return new RandomCardPageResponse(List.of(), startId, cursorId, false);
-            }
-            Long nextCursorId = wrappedCards.getLast().getId();
-            boolean hasMore = cardRepository
-                    .existsByUserIdAndIsArchivedFalseAndIdLessThanAndIdGreaterThan(
-                            userId, nextCursorId, startId);
-            return toRandomCardPage(wrappedCards, startId, nextCursorId, hasMore);
-        }
-
-        List<Card> wrappedCards = cardRepository
-                .findByUserIdAndIsArchivedFalseAndIdLessThanAndIdGreaterThanOrderByIdDesc(
-                        userId, cursorId, startId, limit);
-        if (wrappedCards.isEmpty()) {
-            return new RandomCardPageResponse(List.of(), startId, cursorId, false);
-        }
-        Long nextCursorId = wrappedCards.getLast().getId();
-        boolean hasMore = cardRepository.existsByUserIdAndIsArchivedFalseAndIdLessThanAndIdGreaterThan(
-                userId, nextCursorId, startId);
-        return toRandomCardPage(wrappedCards, startId, nextCursorId, hasMore);
-    }
-
-    private RandomCardPageResponse getRandomCards(
-            Specification<Card> scope,
-            Long userId,
-            int size,
-            Long startId,
-            Long cursorId) {
-        Pageable limit = PageRequest.of(0, size, Sort.by(Sort.Direction.DESC, "id"));
-        if (startId == null) {
-            long totalCards = cardRepository.count(scope);
-            if (totalCards == 0) {
-                return new RandomCardPageResponse(List.of(), null, null, false);
-            }
-            long randomOffset = ThreadLocalRandom.current().nextLong(totalCards);
-            Long selectedStartId = cardRepository.findAll(
-                    scope,
-                    PageRequest.of(Math.toIntExact(randomOffset), 1, Sort.by(Sort.Direction.DESC, "id")))
-                    .getContent()
-                    .getFirst()
-                    .getId();
-            List<Card> cards = cardRepository.findAll(
-                    scope.and(idLessThanOrEqualTo(selectedStartId)), limit).getContent();
-            Long nextCursorId = cards.getLast().getId();
-            boolean hasMore = cardRepository.exists(scope.and(idLessThan(nextCursorId)))
-                    || cardRepository.exists(scope.and(idGreaterThan(selectedStartId)));
-            return toRandomCardPage(userId, cards, selectedStartId, nextCursorId, hasMore);
-        }
-
-        if (cursorId <= startId) {
-            List<Card> tailCards = cardRepository.findAll(scope.and(idLessThan(cursorId)), limit).getContent();
-            if (!tailCards.isEmpty()) {
-                Long nextCursorId = tailCards.getLast().getId();
-                boolean hasMore = cardRepository.exists(scope.and(idLessThan(nextCursorId)))
-                        || cardRepository.exists(scope.and(idGreaterThan(startId)));
-                return toRandomCardPage(userId, tailCards, startId, nextCursorId, hasMore);
-            }
-            List<Card> wrappedCards = cardRepository.findAll(scope.and(idGreaterThan(startId)), limit).getContent();
-            if (wrappedCards.isEmpty()) {
-                return new RandomCardPageResponse(List.of(), startId, cursorId, false);
-            }
-            Long nextCursorId = wrappedCards.getLast().getId();
-            boolean hasMore = cardRepository.exists(scope.and(idLessThanAndGreaterThan(nextCursorId, startId)));
-            return toRandomCardPage(userId, wrappedCards, startId, nextCursorId, hasMore);
-        }
-
-        List<Card> wrappedCards = cardRepository.findAll(
-                scope.and(idLessThanAndGreaterThan(cursorId, startId)), limit).getContent();
-        if (wrappedCards.isEmpty()) {
-            return new RandomCardPageResponse(List.of(), startId, cursorId, false);
-        }
-        Long nextCursorId = wrappedCards.getLast().getId();
-        boolean hasMore = cardRepository.exists(scope.and(idLessThanAndGreaterThan(nextCursorId, startId)));
-        return toRandomCardPage(userId, wrappedCards, startId, nextCursorId, hasMore);
-    }
-
-    private Specification<Card> idLessThanOrEqualTo(Long id) {
-        return (root, query, criteriaBuilder) -> criteriaBuilder.lessThanOrEqualTo(root.get("id"), id);
-    }
-
-    private Specification<Card> idLessThan(Long id) {
-        return (root, query, criteriaBuilder) -> criteriaBuilder.lessThan(root.get("id"), id);
-    }
-
-    private Specification<Card> idGreaterThan(Long id) {
-        return (root, query, criteriaBuilder) -> criteriaBuilder.greaterThan(root.get("id"), id);
-    }
-
-    private Specification<Card> idLessThanAndGreaterThan(Long upperExclusive, Long lowerExclusive) {
-        return (root, query, criteriaBuilder) -> criteriaBuilder.and(
-                criteriaBuilder.lessThan(root.get("id"), upperExclusive),
-                criteriaBuilder.greaterThan(root.get("id"), lowerExclusive));
-    }
-
-    private RandomCardPageResponse toRandomCardPage(
-            List<Card> cards,
-            Long startId,
-            Long cursorId,
-            boolean hasMore) {
+        String fingerprint = randomFingerprint(userId, seed, size, scopeKey);
+        int offset = randomOffset(request.cursor(), fingerprint, size);
+        Page<Card> page = cardRepository.findAll(scope.and(randomOrder(seed)), PageRequest.of(offset / size, size));
+        int nextOffset = offset + page.getNumberOfElements();
+        boolean hasMore = nextOffset < page.getTotalElements();
         return new RandomCardPageResponse(
-                cards.stream().map(this::convertToSummaryResponse).toList(),
-                startId,
-                cursorId,
-                hasMore);
+                toSummaryResponses(userId, page.getContent()),
+                hasMore ? randomCursor(fingerprint, nextOffset) : "",
+                hasMore,
+                fingerprint,
+                page.getTotalElements());
     }
 
-    private RandomCardPageResponse toRandomCardPage(
-            Long userId,
-            List<Card> cards,
-            Long startId,
-            Long cursorId,
-            boolean hasMore) {
-        return new RandomCardPageResponse(
-                toSummaryResponses(userId, cards),
-                startId,
-                cursorId,
-                hasMore);
+    private Specification<Card> randomOrder(UUID seed) {
+        String salt = seed.toString();
+        return (root, query, criteriaBuilder) -> {
+            Class<?> resultType = query.getResultType();
+            if (resultType != Long.class && resultType != long.class) {
+                var value = criteriaBuilder.concat(root.get("id").as(String.class), salt);
+                var hash = criteriaBuilder.function("md5", String.class, value);
+                query.orderBy(criteriaBuilder.asc(hash), criteriaBuilder.asc(root.get("id")));
+            }
+            return criteriaBuilder.conjunction();
+        };
+    }
+
+    private String randomFingerprint(Long userId, UUID seed, int size, String scopeKey) {
+        String value = userId + ":" + seed + ":" + size + ":" + scopeKey;
+        return DigestUtils.md5DigestAsHex(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private int randomOffset(String cursor, String fingerprint, int size) {
+        if (cursor == null || cursor.isBlank()) return 0;
+        try {
+            String value = new String(Base64.getUrlDecoder().decode(cursor), StandardCharsets.UTF_8);
+            int separator = value.lastIndexOf(':');
+            int offset = Integer.parseInt(value.substring(separator + 1));
+            if (!fingerprint.equals(value.substring(0, separator)) || offset < 0 || offset % size != 0) {
+                throw new IllegalArgumentException();
+            }
+            return offset;
+        } catch (RuntimeException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "隨機範圍已變更，請開始新一輪");
+        }
+    }
+
+    private String randomCursor(String fingerprint, int offset) {
+        String value = fingerprint + ":" + offset;
+        return Base64.getUrlEncoder().withoutPadding()
+                .encodeToString(value.getBytes(StandardCharsets.UTF_8));
     }
 
     @Transactional(readOnly = true)

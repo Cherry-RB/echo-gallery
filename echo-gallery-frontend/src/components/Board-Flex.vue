@@ -29,14 +29,18 @@ const PAGE_SIZE = 15
 
 interface BoardPageParam {
   pageNumber: number;
-  startId?: number;
-  cursorId?: number;
+  cursor?: string;
 }
 
 interface BoardQueryPage {
   content: CardDto[];
   nextPageParam?: BoardPageParam;
 }
+
+const randomSeed = ref(crypto.randomUUID())
+watch(() => JSON.stringify([props.boardType, normalizedFilters.value]), () => {
+  randomSeed.value = crypto.randomUUID()
+}, { flush: 'sync' })
 
 // =====================================================
 // 🚀 TanStack Query 無限滾動設定
@@ -49,7 +53,7 @@ const {
     isLoading,          // 初次載入資料時為 true
     error
 } = useInfiniteQuery({
-    queryKey: computed(() => ["cards", props.boardType, normalizedFilters.value]), // 給這個快取一個名字
+    queryKey: computed(() => ["cards", props.boardType, normalizedFilters.value, props.boardType === 'random' ? randomSeed.value : '']), // 給這個快取一個名字
     initialPageParam: { pageNumber: 1 } as BoardPageParam,
 
     queryFn: async ({ pageParam }): Promise<BoardQueryPage> => {
@@ -59,14 +63,14 @@ const {
           : undefined
         const page = await cardApi.getRandomCards({
           pageSize: PAGE_SIZE,
-          startId: pageParam.startId,
-          cursorId: pageParam.cursorId,
+          seed: randomSeed.value,
+          cursor: pageParam.cursor,
           themeBoardId,
         })
         return {
           content: page.content,
-          nextPageParam: page.hasMore && page.startId !== null && page.cursorId !== null
-            ? { pageNumber: 1, startId: page.startId, cursorId: page.cursorId }
+          nextPageParam: page.hasMore && page.nextCursor
+            ? { pageNumber: 1, cursor: page.nextCursor }
             : undefined,
         }
       }

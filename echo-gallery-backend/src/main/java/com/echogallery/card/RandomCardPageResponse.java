@@ -4,7 +4,8 @@ import java.util.List;
 
 public record RandomCardPageResponse(
         List<CardSummaryResponse> content,
-        Long startId,
-        Long cursorId,
-        boolean hasMore) {
+        String nextCursor,
+        boolean hasMore,
+        String fingerprint,
+        long total) {
 }

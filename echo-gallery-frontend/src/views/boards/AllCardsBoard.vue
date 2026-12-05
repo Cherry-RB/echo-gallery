@@ -17,7 +17,7 @@ import type { BoardType } from '../../types/board'
 const views = [
   { value: 'updated', label: '最近更新' },
   { value: 'hot', label: '熱門' },
-  { value: 'random', label: '隨機起點' },
+  { value: 'random', label: '隨機排列' },
   { value: 'archived', label: '已封存' },
   { value: 'snoozed', label: '稍後再看（延後超過 10 次）' },
 ] as const
@@ -51,7 +51,7 @@ const description = computed(() => {
     return {
       updated: `「${selectedTheme.value.name}」中最近更新的未封存卡片。`,
       hot: `「${selectedTheme.value.name}」中收藏回饋較多的卡片。`,
-      random: `從「${selectedTheme.value.name}」中隨機選一個起點，依序漫遊。`,
+      random: `將「${selectedTheme.value.name}」中的卡片隨機排列，同一輪不重複。`,
       archived: `「${selectedTheme.value.name}」中已封存、不再主動回流的卡片。`,
       snoozed: `「${selectedTheme.value.name}」中曾多次延後回流的卡片。`,
     }[selectedView.value]
@@ -60,7 +60,7 @@ const description = computed(() => {
   return {
     updated: '最近更新的未封存卡片。',
     hot: '收藏回饋較多、值得重看的卡片。',
-    random: '從未封存卡片中隨機選一個起點，依序漫遊。',
+    random: '將未封存卡片隨機排列，同一輪不重複。',
     archived: '已封存、不再主動回流的卡片。',
     snoozed: '曾多次延後回流，值得重新檢視的卡片。',
   }[selectedView.value]
@@ -239,12 +239,17 @@ async function startWander() {
   }
 
   .view-selector {
-    justify-content: space-between;
+    width: 100%;
+    align-items: stretch;
+    flex-direction: column;
   }
 
   .view-selector :deep(.el-select),
   .view-selector:first-child :deep(.el-select) {
-    width: min(240px, 60vw);
+    width: 100%;
+    min-width: 0;
   }
+
+  .view-selector > :deep(.el-button) { width: 100%; margin: 0; }
 }
 </style>

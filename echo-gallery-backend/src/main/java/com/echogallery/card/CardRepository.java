@@ -62,28 +62,6 @@ public interface CardRepository extends JpaRepository<Card, Long>, JpaSpecificat
 
     long countByUserIdAndIsArchivedFalse(Long userId);
 
-    @Query("SELECT c.id FROM Card c WHERE c.user.id = :userId AND c.isArchived = false ORDER BY c.id ASC")
-    List<Long> findActiveCardIds(@Param("userId") Long userId, Pageable pageable);
-
-    List<Card> findByUserIdAndIsArchivedFalseAndIdLessThanEqualOrderByIdDesc(
-            Long userId, Long startId, Pageable pageable);
-
-    List<Card> findByUserIdAndIsArchivedFalseAndIdLessThanOrderByIdDesc(
-            Long userId, Long cursorId, Pageable pageable);
-
-    List<Card> findByUserIdAndIsArchivedFalseAndIdGreaterThanOrderByIdDesc(
-            Long userId, Long startId, Pageable pageable);
-
-    List<Card> findByUserIdAndIsArchivedFalseAndIdLessThanAndIdGreaterThanOrderByIdDesc(
-            Long userId, Long cursorId, Long startId, Pageable pageable);
-
-    boolean existsByUserIdAndIsArchivedFalseAndIdLessThan(Long userId, Long cursorId);
-
-    boolean existsByUserIdAndIsArchivedFalseAndIdGreaterThan(Long userId, Long startId);
-
-    boolean existsByUserIdAndIsArchivedFalseAndIdLessThanAndIdGreaterThan(
-            Long userId, Long cursorId, Long startId);
-
     // 看板分頁 - 已封存看板
     Page<Card> findByUserIdAndIsArchivedTrue(Long userId, Pageable pageable);
 
