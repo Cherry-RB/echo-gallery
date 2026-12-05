@@ -71,9 +71,38 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
         mvc.perform(post("/api/experiment-tasks")
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"不可建立\"}"
+                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"不可建立\",\"feelingDirection\":\"WANT\"}"
                                 .formatted(experimentId, feelingId)))
                 .andExpect(status().isConflict());
+    }
+
+    @Test
+    void requiresFeelingAndDirectionToBeConfiguredTogether() throws Exception {
+        String owner = register("task-feeling-pair-owner");
+        long feelingId = createFeeling(owner, "平靜", "LAKE");
+        long experimentId = createExperiment(owner, "睡前閱讀");
+
+        mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"title\":\"讀五頁\"}".formatted(experimentId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.nourishmentFeeling").doesNotExist())
+                .andExpect(jsonPath("$.feelingDirection").doesNotExist());
+
+        mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"缺少方向\"}"
+                                .formatted(experimentId, feelingId)))
+                .andExpect(status().isBadRequest());
+
+        mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"title\":\"缺少感受\",\"feelingDirection\":\"WANT\"}"
+                                .formatted(experimentId)))
+                .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -104,21 +133,25 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
         var second = mvc.perform(post("/api/experiment-tasks/{id}/feedback", taskId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outcome\":\"POSITIVE\"}"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.positiveCount").value(2)).andReturn();
+                        .content("{\"outcome\":\"NEUTRAL\",\"previousOutcome\":\"POSITIVE\",\"expectedVersion\":%d}"
+                                .formatted(firstVersion)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.positiveCount").value(0))
+                .andExpect(jsonPath("$.neutralCount").value(1))
+                .andReturn();
         long secondVersion = json.readTree(second.getResponse().getContentAsString()).get("version").asLong();
 
         mvc.perform(post("/api/experiment-tasks/{id}/feedback/undo", taskId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outcome\":\"POSITIVE\",\"expectedVersion\":%d}".formatted(firstVersion)))
+                        .content("{\"outcome\":\"NEUTRAL\",\"expectedVersion\":%d}".formatted(firstVersion)))
                 .andExpect(status().isConflict());
         mvc.perform(post("/api/experiment-tasks/{id}/feedback/undo", taskId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(owner))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"outcome\":\"POSITIVE\",\"expectedVersion\":%d}".formatted(secondVersion)))
+                        .content("{\"outcome\":\"NEUTRAL\",\"expectedVersion\":%d}".formatted(secondVersion)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.positiveCount").value(1));
+                .andExpect(jsonPath("$.neutralCount").value(0));
     }
 
     @Test
@@ -260,7 +293,7 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
         String body = mvc.perform(post("/api/experiment-tasks")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"%s\"}"
+                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"%s\",\"feelingDirection\":\"WANT\"}"
                                 .formatted(experimentId, feelingId, title)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("id").asLong();

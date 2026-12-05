@@ -49,11 +49,12 @@ public class ExperimentTaskService {
         Long userId = owner();
         Experiment experiment = ownedExperiment(request.experimentId(), userId);
         if (experiment.isArchived()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存中的實驗不可新增任務牌");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存中的實驗不可新增研究問題");
         }
-        NourishmentFeeling feeling = selectableFeeling(request.nourishmentFeelingId(), userId);
+        NourishmentFeeling feeling = validatedFeeling(request.nourishmentFeelingId(), request.feelingDirection(), userId);
         ExperimentTaskCard created = new ExperimentTaskCard(
-                experiment, feeling, normalizedTitle(request.title()), normalizedDescription(request.description()));
+                experiment, feeling, normalizedTitle(request.title()), normalizedDescription(request.description()),
+                request.feelingDirection());
         return response(tasks.saveAndFlush(created));
     }
 
@@ -69,7 +70,9 @@ public class ExperimentTaskService {
         } else {
             feeling = selectableFeeling(request.nourishmentFeelingId(), userId);
         }
-        task.update(feeling, normalizedTitle(request.title()), normalizedDescription(request.description()));
+        validateFeelingPair(feeling, request.feelingDirection());
+        task.update(feeling, normalizedTitle(request.title()), normalizedDescription(request.description()),
+                request.feelingDirection());
         tasks.flush();
         return response(task);
     }
@@ -95,15 +98,22 @@ public class ExperimentTaskService {
     public ExperimentTaskResponse feedback(Long id, ExperimentTaskRequests.Feedback request) {
         ExperimentTaskCard task = locked(id, owner());
         if (task.getStatus() != ExperimentTaskStatus.ACTIVE) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "只有啟用中的任務牌可以回饋");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "只有啟用中的研究問題可以回饋");
         }
         if (task.getExperiment().isArchived()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存實驗的任務牌不可回饋");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存實驗的研究問題不可回饋");
         }
         if (task.getNourishmentFeeling() == null) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "未設定滋養感受的任務牌不可回饋");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "未設定滋養感受的研究問題不可回饋");
         }
-        task.recordFeedback(request.outcome());
+        if (request.previousOutcome() == null) {
+            task.recordFeedback(request.outcome());
+        } else {
+            requireVersion(task, request.expectedVersion());
+            if (!task.replaceFeedback(request.previousOutcome(), request.outcome())) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "目前沒有可修正的回饋");
+            }
+        }
         tasks.flush();
         return response(task);
     }
@@ -123,7 +133,7 @@ public class ExperimentTaskService {
     public ExperimentTaskCard resolveRecordSource(Long id, Long experimentId, Long userId) {
         return tasks.findByIdAndExperimentIdAndExperimentUserId(id, experimentId, userId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST, "來源任務不存在或不屬於目前實驗"));
+                        HttpStatus.BAD_REQUEST, "來源研究問題不存在或不屬於目前實驗"));
     }
 
     @Transactional(readOnly = true)
@@ -160,7 +170,7 @@ public class ExperimentTaskService {
         try {
             return ExperimentTaskStatus.valueOf(status.toUpperCase(java.util.Locale.ROOT));
         } catch (IllegalArgumentException exception) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未知的任務牌狀態");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未知的研究問題狀態");
         }
     }
 
@@ -174,9 +184,24 @@ public class ExperimentTaskService {
         NourishmentFeeling feeling = feelings.findByIdAndUserId(id, userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "滋養感受不存在"));
         if (feeling.isArchived()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存中的滋養感受不可用於新任務");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "封存中的滋養感受不可用於新研究問題");
         }
         return feeling;
+    }
+
+    private NourishmentFeeling validatedFeeling(Long id, ExperimentFeelingDirection direction, Long userId) {
+        NourishmentFeeling feeling = selectableFeeling(id, userId);
+        validateFeelingPair(feeling, direction);
+        return feeling;
+    }
+
+    private void validateFeelingPair(NourishmentFeeling feeling, ExperimentFeelingDirection direction) {
+        if (feeling == null && direction != null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "未選擇期待感受時不可設定感受方向");
+        }
+        if (feeling != null && direction == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "選擇期待感受後必須設定感受方向");
+        }
     }
 
     private ExperimentTaskCard locked(Long id, Long userId) {
@@ -185,14 +210,14 @@ public class ExperimentTaskService {
 
     private void requireVersion(ExperimentTaskCard task, Long expectedVersion) {
         if (expectedVersion == null || expectedVersion != task.getVersion()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "任務牌已有較新的內容，請重新載入");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "研究問題已有較新的內容，請重新載入");
         }
     }
 
     private String normalizedTitle(String title) {
         String normalized = title == null ? "" : title.trim();
         if (normalized.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "任務牌名稱不可空白");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "研究問題不可空白");
         }
         return normalized;
     }
@@ -209,6 +234,6 @@ public class ExperimentTaskService {
     }
 
     private ResponseStatusException missing() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到任務牌");
+        return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到研究問題");
     }
 }

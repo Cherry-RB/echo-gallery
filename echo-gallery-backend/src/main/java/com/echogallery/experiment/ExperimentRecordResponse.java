@@ -3,7 +3,7 @@ package com.echogallery.experiment;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 
-/** API 回傳的完整探索紀錄，保留可選關聯任務。 */
+/** API 回傳的完整探索紀錄，保留可選關聯研究問題。 */
 public record ExperimentRecordResponse(
         Long id, String title, String content, LocalDate recordedOn,
         boolean understandingNode, boolean methodCandidate, ExperimentRecordDraft.Highlight highlight,
@@ -13,13 +13,15 @@ public record ExperimentRecordResponse(
 
     public record LinkedTaskCard(
             Long id, String title, String nourishmentFeelingName,
-            NourishmentFeelingColor nourishmentFeelingColor) {
+            NourishmentFeelingColor nourishmentFeelingColor,
+            ExperimentFeelingDirection feelingDirection) {
 
         static LinkedTaskCard from(ExperimentTaskCard task) {
             if (task == null) return null;
             return new LinkedTaskCard(task.getId(), task.getTitle(),
                     task.getNourishmentFeeling() == null ? null : task.getNourishmentFeeling().getName(),
-                    task.getNourishmentFeeling() == null ? null : task.getNourishmentFeeling().getColorKey());
+                    task.getNourishmentFeeling() == null ? null : task.getNourishmentFeeling().getColorKey(),
+                    task.getFeelingDirection());
         }
     }
 

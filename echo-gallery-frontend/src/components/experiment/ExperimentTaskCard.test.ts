@@ -11,6 +11,7 @@ const task: ExperimentTaskDto = {
   nourishmentFeeling: { id: 2, name: '好奇', colorKey: 'LAKE', archived: false },
   title: '閱讀一章編劇書',
   description: '不要求做筆記，只要讀到想停下的位置。',
+  feelingDirection: 'WANT',
   status: 'ACTIVE',
   positiveCount: 8,
   neutralCount: 2,
@@ -30,19 +31,15 @@ const global = {
   },
 }
 
-describe('任務牌', () => {
-  it('透過回饋彈窗以三個具名選項累積回饋', async () => {
+describe('研究問題卡', () => {
+  it('在卡片底列以三個 icon 選項累積回饋', async () => {
     const wrapper = mount(ExperimentTaskCard, { props: { task }, global })
-    expect(wrapper.find('.feedback-actions').exists()).toBe(false)
-
-    await wrapper.get('.task-actions .task-record').trigger('click')
     const buttons = wrapper.findAll('.feedback-actions button')
     expect(buttons).toHaveLength(3)
-    expect(wrapper.text()).toContain('這次符合預期嗎？')
-    expect(buttons[0]!.text()).toContain('有感到目標感受')
-    expect(buttons[0]!.text()).toContain('8')
+    expect(buttons[2]!.attributes('aria-label')).toContain('有感到')
+    expect(buttons[2]!.text()).toContain('8')
 
-    await buttons[0]!.trigger('click')
+    await buttons[2]!.trigger('click')
     expect(wrapper.emitted('feedback')).toEqual([[task, 'POSITIVE']])
   })
 
@@ -50,7 +47,6 @@ describe('任務牌', () => {
     const paused = { ...task, status: 'PAUSED' as const }
     const wrapper = mount(ExperimentTaskCard, { props: { task: paused }, global })
 
-    await wrapper.get('.task-actions .task-record').trigger('click')
     const buttons = wrapper.findAll('.feedback-actions button')
     expect(buttons).toHaveLength(3)
     expect(buttons.every(button => button.attributes('disabled') !== undefined)).toBe(true)
@@ -60,13 +56,21 @@ describe('任務牌', () => {
   it('再次點選當次回饋會要求收回，並保留獨立的紀錄入口', async () => {
     const wrapper = mount(ExperimentTaskCard, { props: { task, recentFeedback: 'POSITIVE' }, global })
 
-    await wrapper.get('.task-actions .task-record').trigger('click')
     const buttons = wrapper.findAll('.feedback-actions button')
-    expect(buttons[0]!.attributes('aria-pressed')).toBe('true')
-    await buttons[0]!.trigger('click')
+    expect(buttons[2]!.attributes('aria-pressed')).toBe('true')
+    await buttons[2]!.trigger('click')
     expect(wrapper.emitted('undoFeedback')).toEqual([[task]])
 
-    await wrapper.findAll('.task-actions .task-record')[1]!.trigger('click')
+    await wrapper.get('.task-actions .task-record').trigger('click')
     expect(wrapper.emitted('record')).toEqual([[task]])
+  })
+
+  it('將來源與管理放在頂列，回饋與紀錄放在底列', () => {
+    const wrapper = mount(ExperimentTaskCard, { props: { task }, global })
+
+    expect(wrapper.get('.task-card-header .task-experiment').text()).toBe(task.experiment.title)
+    expect(wrapper.find('.task-card-header .el-dropdown').exists()).toBe(true)
+    expect(wrapper.get('.task-card-bottom').find('.feedback-actions').exists()).toBe(true)
+    expect(wrapper.get('.task-card-bottom').find('.task-actions').exists()).toBe(true)
   })
 })

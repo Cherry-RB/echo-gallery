@@ -115,10 +115,10 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
       <div class="task-context-heading">
         <strong v-if="taskContext.feedbackUndone">剛才的回饋已復原</strong>
         <strong v-else-if="taskContext.outcome && taskContext.task.nourishmentFeeling">已記下：{{ outcomeLabel(taskContext.outcome) }}「{{ taskContext.task.nourishmentFeeling.name }}」</strong>
-        <strong v-else>來自任務：{{ taskContext.task.title }}</strong>
+        <strong v-else>來自研究問題：{{ taskContext.task.title }}</strong>
         <el-button v-if="taskContext.outcome && taskContext.undoAvailable" link type="primary" :loading="taskContext.undoBusy" @click="emit('undoFeedback')">復原回饋</el-button>
       </div>
-      <p v-if="taskContext.outcome">來自任務：{{ taskContext.task.title }}</p>
+      <p v-if="taskContext.outcome">來自研究問題：{{ taskContext.task.title }}</p>
       <p v-if="taskContext.undoMessage" class="undo-message">{{ taskContext.undoMessage }}</p>
       <p v-if="taskContext.outcome">{{ taskContext.feedbackUndone ? '回饋已撤回，仍可選擇留下探索紀錄。' : '回饋已保存；沒有想記的內容，可以直接略過。' }}</p>
     </section>
@@ -154,8 +154,8 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
             <el-input v-model="form.title" maxlength="255" aria-label="紀錄標題" />
             <FieldCounter v-if="form.title" :value="form.title" :limit="255" />
           </el-form-item>
-          <el-form-item label="關聯任務">
-            <el-select v-model="form.linkedTaskCardId" clearable filterable placeholder="不關聯任務">
+          <el-form-item label="關聯研究問題">
+            <el-select v-model="form.linkedTaskCardId" clearable filterable placeholder="不關聯研究問題">
               <el-option v-for="task in taskOptions ?? []" :key="task.id" :label="task.title" :value="task.id" />
             </el-select>
           </el-form-item>

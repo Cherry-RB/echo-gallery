@@ -99,7 +99,7 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     @Test
     void resetClearsTaskCardsAndFeelingsAfterDeletingTheirExperiments() throws Exception {
         DemoSession session = start("writing");
-        long experimentId = createExperiment(session.token(), "任務牌清理測試");
+        long experimentId = createExperiment(session.token(), "研究目標清理測試");
         String feelingBody = mvc.perform(post("/api/nourishment-feelings")
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -109,7 +109,7 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
         String taskBody = mvc.perform(post("/api/experiment-tasks")
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"讀一頁書\"}"
+                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"讀一頁書\",\"feelingDirection\":\"WANT\"}"
                                 .formatted(experimentId, feelingId)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
         long taskId = json.readTree(taskBody).get("id").asLong();

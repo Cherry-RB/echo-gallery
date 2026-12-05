@@ -27,7 +27,7 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-/** 探索紀錄獨立保存文字，避免修改關聯任務時改寫歷史內容。 */
+/** 探索紀錄獨立保存文字，避免修改關聯研究問題時改寫歷史內容。 */
 @Entity
 @Table(name = "experiment_records", indexes = {
         @Index(name = "idx_exp_records_recorded", columnList = "experiment_id, recorded_on, id"),

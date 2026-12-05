@@ -12,13 +12,15 @@ public final class ExperimentTaskRequests {
             @NotNull Long experimentId,
             Long nourishmentFeelingId,
             @NotBlank @Size(max = 255) String title,
-            @Size(max = 10000) String description) {
+            @Size(max = 10000) String description,
+            ExperimentFeelingDirection feelingDirection) {
     }
 
     public record Update(
             Long nourishmentFeelingId,
             @NotBlank @Size(max = 255) String title,
             @Size(max = 10000) String description,
+            ExperimentFeelingDirection feelingDirection,
             @NotNull Long expectedVersion) {
     }
 
@@ -27,7 +29,10 @@ public final class ExperimentTaskRequests {
             @NotNull Long expectedVersion) {
     }
 
-    public record Feedback(@NotNull ExperimentTaskOutcome outcome) {
+    public record Feedback(
+            @NotNull ExperimentTaskOutcome outcome,
+            ExperimentTaskOutcome previousOutcome,
+            Long expectedVersion) {
     }
 
     public record UndoFeedback(

@@ -104,15 +104,15 @@ const invalidateTasks = () => Promise.all([
   client.invalidateQueries({ queryKey: ['nourishment-feelings'] }),
 ])
 const setTaskStatus = async (task: ExperimentTaskDto, nextStatus: ExperimentTaskStatus) => {
-  try { await experimentTaskApi.setStatus(task.id, nextStatus, task.version); await invalidateTasks(); ElMessage.success('已更新任務牌狀態') }
-  catch { ElMessage.error('更新任務牌狀態失敗，請重新載入後再試') }
+  try { await experimentTaskApi.setStatus(task.id, nextStatus, task.version); await invalidateTasks(); ElMessage.success('已更新研究問題狀態') }
+  catch { ElMessage.error('更新研究問題狀態失敗，請重新載入後再試') }
 }
 const deleteTask = async (task: ExperimentTaskDto) => {
   try {
     const recordNotice = task.recordCount > 0
-      ? `此任務已關聯 ${task.recordCount} 筆探索紀錄。永久刪除會移除任務牌與回饋；探索紀錄會保留，但不再顯示關聯任務。`
-      : '永久刪除會移除任務牌與所有回饋。'
-    await ElMessageBox.confirm(`${recordNotice} 此操作無法復原。若只是暫時不使用，建議改為退役。`, '永久刪除任務牌', {
+      ? `此研究問題已關聯 ${task.recordCount} 筆探索紀錄。永久刪除會移除研究問題與回饋；探索紀錄會保留，但不再顯示關聯研究問題。`
+      : '永久刪除會移除研究問題與所有回饋。'
+    await ElMessageBox.confirm(`${recordNotice} 此操作無法復原。若只是暫時不使用，建議改為退役。`, '永久刪除研究問題', {
       confirmButtonText: '永久刪除',
       cancelButtonText: '改為退役',
       distinguishCancelAndClose: true,
@@ -121,10 +121,10 @@ const deleteTask = async (task: ExperimentTaskDto) => {
     await experimentTaskApi.delete(task.id)
     await invalidateTasks()
     if ((tasks.data.value?.content.length ?? 0) === 1 && page.value > 0) page.value--
-    ElMessage.success('已永久刪除任務牌')
+    ElMessage.success('已永久刪除研究問題')
   } catch (error) {
     if (error === 'cancel') await setTaskStatus(task, 'RETIRED')
-    else if (error !== 'close') ElMessage.error('刪除任務牌失敗')
+    else if (error !== 'close') ElMessage.error('刪除研究問題失敗')
   }
 }
 const feedback = async (task: ExperimentTaskDto, outcome: ExperimentTaskOutcome) => {
@@ -132,7 +132,10 @@ const feedback = async (task: ExperimentTaskDto, outcome: ExperimentTaskOutcome)
   feedbackBusyId.value = task.id
   try {
     await client.cancelQueries({ queryKey: ['experiment-tasks'] })
-    const updated = await experimentTaskApi.feedback(task.id, outcome)
+    const current = feedbackContexts.value[task.id]
+    const updated = current?.undoAvailable
+      ? await experimentTaskApi.feedback(task.id, outcome, current.outcome, current.task.version)
+      : await experimentTaskApi.feedback(task.id, outcome)
     updateTaskInPlace(updated)
     feedbackContexts.value[updated.id] = { task: updated, outcome, undoAvailable: true, undoBusy: false, feedbackUndone: false, undoMessage: null }
     createAttempt = null
@@ -154,7 +157,7 @@ const undoFeedback = async (task: ExperimentTaskDto) => {
   } catch (error) {
     context.undoAvailable = false
     context.undoMessage = axios.isAxiosError(error) && error.response?.status === 409
-      ? '已有較新的任務操作，無法復原剛才的回饋。' : '目前無法復原剛才的回饋。'
+      ? '已有較新的研究問題操作，無法復原剛才的回饋。' : '目前無法復原剛才的回饋。'
   } finally { context.undoBusy = false }
 }
 function updateTaskInPlace(updated: ExperimentTaskDto) {
@@ -191,16 +194,16 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
 </script>
 
 <template>
-  <section class="task-collection" :class="{ 'task-collection-embedded': !standalone }" aria-label="任務牌">
-    <SectionHeader v-if="!standalone" title="任務牌" :count="tasks.data.value?.totalElements" description="選一個現在願意嘗試的行動。">
+  <section class="task-collection" :class="{ 'task-collection-embedded': !standalone }" aria-label="研究問題">
+    <SectionHeader v-if="!standalone" title="研究問題" :count="tasks.data.value?.totalElements" description="整理目前想驗證、理解或改變的問題。">
       <template #actions>
-        <RouterLink class="board-link" :to="boardLink">前往任務榜</RouterLink>
-        <el-button v-if="!experiment?.isArchived" type="primary" :icon="Plus" @click="openCreate">建立任務牌</el-button>
+        <RouterLink class="board-link" :to="boardLink">查看所有研究問題</RouterLink>
+        <el-button v-if="!experiment?.isArchived" type="primary" :icon="Plus" @click="openCreate">建立研究問題</el-button>
       </template>
     </SectionHeader>
 
     <div class="task-tools">
-      <el-radio-group v-model="status" aria-label="任務牌狀態"><el-radio-button value="ACTIVE">啟用</el-radio-button><el-radio-button value="PAUSED">暫停</el-radio-button><el-radio-button value="RETIRED">退役</el-radio-button></el-radio-group>
+      <el-radio-group v-model="status" aria-label="研究問題狀態"><el-radio-button value="ACTIVE">啟用</el-radio-button><el-radio-button value="PAUSED">暫停</el-radio-button><el-radio-button value="RETIRED">退役</el-radio-button></el-radio-group>
       <div class="task-filters">
         <el-select v-model="feelingId" clearable filterable placeholder="全部滋養感受" aria-label="依滋養感受篩選">
           <template #label><NourishmentFeelingBadge v-if="selectedFeeling" :name="selectedFeeling.name" :color="selectedFeeling.colorKey" :archived="selectedFeeling.archived" /></template>
@@ -209,20 +212,20 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
         <el-select v-if="standalone" v-model="experimentId" clearable filterable placeholder="全部實驗" aria-label="依實驗篩選" :loading="experiments.isPending.value"><el-option v-for="item in experiments.data.value?.content ?? []" :key="item.id" :label="item.title" :value="item.id" /></el-select>
       </div>
     </div>
-    <p v-if="tasks.data.value" class="result-summary" aria-live="polite">{{ statusLabel }} · {{ tasks.data.value.totalElements }} 張{{ feelingId || (standalone && experimentId) ? '符合條件的' : '' }}任務牌</p>
+    <p v-if="tasks.data.value" class="result-summary" aria-live="polite">{{ statusLabel }} · {{ tasks.data.value.totalElements }} 個{{ feelingId || (standalone && experimentId) ? '符合條件的' : '' }}研究問題</p>
 
     <el-skeleton v-if="tasks.isPending.value" :rows="5" animated />
-    <el-result v-else-if="tasks.isError.value" icon="error" title="無法載入任務牌"><template #extra><el-button @click="tasks.refetch()">重新載入</el-button></template></el-result>
+    <el-result v-else-if="tasks.isError.value" icon="error" title="無法載入研究問題"><template #extra><el-button @click="tasks.refetch()">重新載入</el-button></template></el-result>
     <div v-else-if="tasks.data.value?.content.length" class="task-grid">
       <ExperimentTaskCard v-for="task in tasks.data.value.content" :key="task.id" :task="task" :show-experiment="standalone" :read-only="Boolean(experiment?.isArchived)" :feedback-busy="feedbackBusyId != null || Object.values(feedbackContexts).some(context => context.undoBusy)" :recent-feedback="feedbackContexts[task.id]?.undoAvailable ? feedbackContexts[task.id]?.outcome : null" @edit="openEdit" @status="setTaskStatus" @delete="deleteTask" @feedback="feedback" @undo-feedback="undoFeedback" @record="openRecord" />
     </div>
     <div v-else class="compact-empty">
-      <p>{{ feelingId || (standalone && experimentId) ? '沒有符合條件的任務牌。' : status === 'ACTIVE' ? '還沒有啟用的任務牌。' : `沒有${statusLabel}的任務牌。` }}</p>
+      <p>{{ feelingId || (standalone && experimentId) ? '沒有符合條件的研究問題。' : status === 'ACTIVE' ? '還沒有啟用的研究問題。' : `沒有${statusLabel}的研究問題。` }}</p>
       <div class="empty-actions" v-if="feelingId || (standalone && experimentId)">
         <el-button v-if="feelingId" link type="primary" @click="feelingId = undefined">清除感受篩選</el-button>
         <el-button v-if="standalone && experimentId" link type="primary" @click="experimentId = undefined">查看全部實驗</el-button>
       </div>
-      <el-button v-else-if="status === 'ACTIVE' && !experiment?.isArchived" type="primary" plain :icon="Plus" @click="openCreate">建立任務牌</el-button>
+      <el-button v-else-if="status === 'ACTIVE' && !experiment?.isArchived" type="primary" plain :icon="Plus" @click="openCreate">建立研究問題</el-button>
     </div>
     <el-pagination v-if="(tasks.data.value?.totalElements ?? 0) > (tasks.data.value?.size ?? 12)" :current-page="page + 1" :page-size="tasks.data.value?.size ?? 12" :total="tasks.data.value?.totalElements ?? 0" layout="prev, pager, next" class="task-pagination" @update:current-page="page = $event - 1" />
   </section>

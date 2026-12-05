@@ -49,6 +49,10 @@ public class ExperimentTaskCard {
     private String description;
 
     @Enumerated(EnumType.STRING)
+    @Column(name = "feeling_direction", length = 10)
+    private ExperimentFeelingDirection feelingDirection;
+
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private ExperimentTaskStatus status;
 
@@ -74,18 +78,21 @@ public class ExperimentTaskCard {
     private ZonedDateTime updatedAt;
 
     public ExperimentTaskCard(Experiment experiment, NourishmentFeeling nourishmentFeeling,
-            String title, String description) {
+            String title, String description, ExperimentFeelingDirection feelingDirection) {
         this.experiment = experiment;
         this.nourishmentFeeling = nourishmentFeeling;
         this.title = title;
         this.description = description;
+        this.feelingDirection = feelingDirection;
         this.status = ExperimentTaskStatus.ACTIVE;
     }
 
-    public void update(NourishmentFeeling nourishmentFeeling, String title, String description) {
+    public void update(NourishmentFeeling nourishmentFeeling, String title, String description,
+            ExperimentFeelingDirection feelingDirection) {
         this.nourishmentFeeling = nourishmentFeeling;
         this.title = title;
         this.description = description;
+        this.feelingDirection = feelingDirection;
     }
 
     public void changeStatus(ExperimentTaskStatus status) {
@@ -118,5 +125,12 @@ public class ExperimentTaskCard {
                 yield true;
             }
         };
+    }
+
+    public boolean replaceFeedback(ExperimentTaskOutcome previousOutcome, ExperimentTaskOutcome outcome) {
+        if (previousOutcome == outcome) return true;
+        if (!undoFeedback(previousOutcome)) return false;
+        recordFeedback(outcome);
+        return true;
     }
 }

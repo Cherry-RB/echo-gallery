@@ -81,7 +81,7 @@ const setArchived = async (item: NourishmentFeelingDto, archived: boolean) => {
   saving.value = true
   try {
     if (archived && item.taskCount > 0) {
-      await ElMessageBox.confirm(`已有 ${item.taskCount} 張任務牌使用「${item.name}」。封存後既有任務與回饋仍會保留。`, '封存滋養感受', { confirmButtonText: '封存', cancelButtonText: '取消', type: 'warning' })
+      await ElMessageBox.confirm(`已有 ${item.taskCount} 個研究問題使用「${item.name}」。封存後既有研究問題與回饋仍會保留。`, '封存滋養感受', { confirmButtonText: '封存', cancelButtonText: '取消', type: 'warning' })
     }
     await nourishmentFeelingApi.setArchived(item.id, archived)
     await client.invalidateQueries({ queryKey: ['nourishment-feelings'] })
@@ -145,7 +145,7 @@ const command = (item: NourishmentFeelingDto, value: string) => {
       <div v-else-if="visibleItems.length" class="feeling-list">
         <article v-for="(item, index) in visibleItems" :key="item.id" class="feeling-row" :class="{ 'drop-before': dropTarget === item.id && !dropAfter, 'drop-after': dropTarget === item.id && dropAfter }" @dragover="dragOver($event, item)" @drop.prevent="dropOn(item)">
           <button v-if="scope === 'active'" type="button" class="drag-handle" :draggable="!saving && !reordering" :disabled="saving || reordering" :aria-label="`拖曳調整 ${item.name} 的順序，亦可使用更多選單上移或下移`" @dragstart="draggedId = item.id" @dragend="clearDrag"><el-icon><Rank /></el-icon></button>
-          <div class="feeling-info"><div class="feeling-heading"><NourishmentFeelingBadge :name="item.name" :color="item.colorKey" /><span class="feeling-usage">{{ item.taskCount }} 張任務牌使用</span></div><p v-if="item.description">{{ item.description }}</p></div>
+          <div class="feeling-info"><div class="feeling-heading"><NourishmentFeelingBadge :name="item.name" :color="item.colorKey" /><span class="feeling-usage">{{ item.taskCount }} 個研究問題使用</span></div><p v-if="item.description">{{ item.description }}</p></div>
           <div class="feeling-actions">
             <el-button link type="primary" :disabled="saving || reordering" @click="openEdit(item)">編輯</el-button>
             <el-dropdown trigger="click" @command="command(item, $event)"><el-button text circle :icon="MoreFilled" :disabled="saving || reordering" :aria-label="`${item.name} 的更多操作`" /><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="scope === 'active'" command="up" :disabled="index === 0">上移</el-dropdown-item><el-dropdown-item v-if="scope === 'active'" command="down" :disabled="index === visibleItems.length - 1">下移</el-dropdown-item><el-dropdown-item :divided="scope === 'active'" :command="scope === 'active' ? 'archive' : 'restore'">{{ scope === 'active' ? '封存' : '恢復使用' }}</el-dropdown-item></el-dropdown-menu></template></el-dropdown>

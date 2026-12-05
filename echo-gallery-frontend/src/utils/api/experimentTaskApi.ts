@@ -37,8 +37,8 @@ export const experimentTaskApi = {
   delete(id: number): Promise<void> {
     return request({ url: `/experiment-tasks/${id}`, method: 'DELETE' })
   },
-  feedback(id: number, outcome: ExperimentTaskOutcome): Promise<ExperimentTaskDto> {
-    return request({ url: `/experiment-tasks/${id}/feedback`, method: 'POST', data: { outcome } })
+  feedback(id: number, outcome: ExperimentTaskOutcome, previousOutcome?: ExperimentTaskOutcome, expectedVersion?: number): Promise<ExperimentTaskDto> {
+    return request({ url: `/experiment-tasks/${id}/feedback`, method: 'POST', data: { outcome, previousOutcome, expectedVersion } })
   },
   undoFeedback(id: number, outcome: ExperimentTaskOutcome, expectedVersion: number): Promise<ExperimentTaskDto> {
     return request({ url: `/experiment-tasks/${id}/feedback/undo`, method: 'POST', data: { outcome, expectedVersion } })

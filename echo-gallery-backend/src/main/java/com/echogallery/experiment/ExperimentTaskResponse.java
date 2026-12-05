@@ -8,6 +8,7 @@ public record ExperimentTaskResponse(
         FeelingSummary nourishmentFeeling,
         String title,
         String description,
+        ExperimentFeelingDirection feelingDirection,
         ExperimentTaskStatus status,
         int positiveCount,
         int neutralCount,
@@ -32,7 +33,7 @@ public record ExperimentTaskResponse(
                 task.getNourishmentFeeling() == null ? null : new FeelingSummary(
                         task.getNourishmentFeeling().getId(), task.getNourishmentFeeling().getName(),
                         task.getNourishmentFeeling().getColorKey(), task.getNourishmentFeeling().isArchived()),
-                task.getTitle(), task.getDescription(), task.getStatus(), task.getPositiveCount(),
+                task.getTitle(), task.getDescription(), task.getFeelingDirection(), task.getStatus(), task.getPositiveCount(),
                 task.getNeutralCount(), task.getNegativeCount(), recordCount, task.getVersion(),
                 task.getCreatedAt(), task.getUpdatedAt());
     }

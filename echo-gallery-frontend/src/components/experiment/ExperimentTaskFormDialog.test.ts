@@ -16,8 +16,8 @@ const Dialog = defineComponent({
 const wrappers: ReturnType<typeof mount>[] = []
 afterEach(() => { wrappers.splice(0).forEach(wrapper => wrapper.unmount()); vi.clearAllMocks() })
 
-async function render() {
-  api.list.mockResolvedValue([])
+async function render(feelings: Array<Record<string, unknown>> = []) {
+  api.list.mockResolvedValue(feelings)
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = mount(ExperimentTaskFormDialog, {
     props: { modelValue: true, initialExperimentId: 3 },
@@ -28,7 +28,7 @@ async function render() {
   return wrapper
 }
 
-describe('任務牌內建立滋養感受', () => {
+describe('研究問題內建立滋養感受', () => {
   it('返回時可以保留感受草稿，放棄子表單不會清空任務名稱', async () => {
     const wrapper = await render()
     await wrapper.get('input[maxlength="255"]').setValue('讀一章書')
@@ -60,5 +60,24 @@ describe('任務牌內建立滋養感受', () => {
     expect((wrapper.get('input[maxlength="255"]').element as HTMLInputElement).value).toBe('讀一章書')
     expect(wrapper.findComponent(NourishmentFeelingFields).exists()).toBe(false)
     expect(wrapper.emitted('saved')).toBeUndefined()
+  })
+
+  it('清除期待感受時會同步清除想感到或不想感到', async () => {
+    const feeling = { id: 7, name: '平靜', colorKey: 'LAKE', archived: false, taskCount: 0 }
+    const wrapper = await render([feeling])
+    const setting = wrapper.get('.feeling-setting-field')
+    const select = setting.getComponent({ name: 'ElSelect' })
+    const direction = setting.getComponent({ name: 'ElRadioGroup' })
+
+    select.vm.$emit('update:modelValue', feeling.id)
+    await wrapper.vm.$nextTick()
+    direction.vm.$emit('update:modelValue', 'AVOID')
+    await wrapper.vm.$nextTick()
+    expect(direction.props('modelValue')).toBe('AVOID')
+
+    select.vm.$emit('clear')
+    await wrapper.vm.$nextTick()
+    expect(direction.props('modelValue')).toBeNull()
+    expect(direction.props('disabled')).toBe(true)
   })
 })
