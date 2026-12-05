@@ -133,6 +133,48 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void filtersRecordedOnWithInclusiveOptionalDateBounds() throws Exception {
+        String owner = register("record-date-filter-owner");
+        long experimentId = createExperiment(owner);
+        createRecord(owner, experimentId, "範圍之前", "2026-11-04");
+        createRecord(owner, experimentId, "起始邊界", "2026-11-05");
+        createRecord(owner, experimentId, "結束邊界", "2026-11-09");
+        createRecord(owner, experimentId, "範圍之後", "2026-11-10");
+
+        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .param("dateFrom", "2026-11-05")
+                .param("dateTo", "2026-11-09")
+                .param("sort", "recordedOn,DESC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].title").value("結束邊界"))
+                .andExpect(jsonPath("$.content[1].title").value("起始邊界"));
+
+        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .param("dateFrom", "2026-11-10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .param("dateTo", "2026-11-04"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .param("dateFrom", "2026-12-01")
+                .param("dateTo", "2026-12-02"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content").isEmpty());
+        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                .param("dateFrom", "2026-11-09")
+                .param("dateTo", "2026-11-05"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void returnsRecordTopicsWithoutExtraClientRequestsAndPersistsTopicDirectoryOrder() throws Exception {
         String owner = register("record-topic-directory-owner");
         long experimentId = createExperiment(owner);
@@ -281,9 +323,15 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
     }
 
     private long createRecord(String token, long experimentId, String title) throws Exception {
+        return createRecord(token, experimentId, title, "2026-11-21");
+    }
+
+    private long createRecord(String token, long experimentId, String title, String recordedOn) throws Exception {
         var result = mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"title\":\"" + title + "\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"" + UUID.randomUUID() + "\"}"))
+                .content("{\"title\":\"" + title + "\",\"recordedOn\":\"" + recordedOn
+                        + "\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\""
+                        + UUID.randomUUID() + "\"}"))
                 .andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }

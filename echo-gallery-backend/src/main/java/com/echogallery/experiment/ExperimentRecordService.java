@@ -53,9 +53,13 @@ public class ExperimentRecordService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "主題與未分類條件不可同時使用");
         }
         String topicMatch = "ALL".equalsIgnoreCase(requestedTopicMatch) ? "ALL" : "ANY";
-        var result = records.search(experimentId, owner(), keyword == null ? "" : keyword.trim(), understandingNode, methodCandidate, highlight, dateFrom, dateTo,
-                topicIds.isEmpty() ? java.util.List.of(-1L) : topicIds, topicIds.isEmpty(), topicMatch, topicIds.size(), unclassified,
-                PageRequest.of(page, size, org.springframework.data.domain.Sort.by(new org.springframework.data.domain.Sort.Order(direction, field), org.springframework.data.domain.Sort.Order.desc("id"))));
+        var filters = ExperimentRecordSpecifications.search(experimentId, owner(),
+                keyword == null ? "" : keyword.trim(), understandingNode, methodCandidate, highlight, dateFrom,
+                dateTo, topicIds, topicMatch, unclassified);
+        var result = records.findAll(filters,
+                PageRequest.of(page, size, org.springframework.data.domain.Sort.by(
+                        new org.springframework.data.domain.Sort.Order(direction, field),
+                        org.springframework.data.domain.Sort.Order.desc("id"))));
         var topicsByRecordId = recordTopics.findByRecordIdIn(result.getContent().stream().map(ExperimentRecord::getId).toList()).stream()
                 .collect(java.util.stream.Collectors.groupingBy(link -> link.getRecord().getId(),
                         java.util.stream.Collectors.mapping(link -> ExperimentOrganizationResponses.Topic.from(link.getTopic()), java.util.stream.Collectors.toList())));
