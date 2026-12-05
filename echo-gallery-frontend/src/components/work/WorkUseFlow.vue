@@ -19,7 +19,21 @@ const selectedWorkId = ref<number>(), busy = ref(false), error = ref(''), draftB
 const form = reactive<WorkInfo>({ title: '', description: '', editorMode: 'INTERNAL', experimentId: null, externalUrl: '' })
 const cardIds = computed(() => [...new Set(workUseTarget.value?.cardIds ?? [])])
 const recordIds = computed(() => [...new Set(workUseTarget.value?.recordIds ?? [])])
+const sourceIntro = computed(() => {
+  const target = workUseTarget.value
+  if (recordIds.value.length) {
+    const source = target?.recordTitle || (recordIds.value.length === 1 ? `#${recordIds.value[0]}` : `${recordIds.value.length} 筆探索紀錄`)
+    return `來源探索紀錄：${source}。探索紀錄會加入參考素材，正文可獨立撰寫。`
+  }
+  const source = target?.cardTitle || (cardIds.value.length === 1 ? `#${cardIds.value[0]}` : `${cardIds.value.length} 張卡片`)
+  return `來源卡片：${source}。卡片會加入參考素材，正文可獨立撰寫。`
+})
 const params = computed(() => ({ keyword: keyword.value, page: page.value - 1 }))
+const experiments = useQuery({
+  queryKey: ['work-experiments'],
+  queryFn: workApi.experiments,
+  enabled: computed(() => !!workUseTarget.value && mode.value === 'new'),
+})
 const works = useQuery({
   queryKey: computed(() => ['works', 'source-targets', params.value]),
   queryFn: () => workApi.list(params.value),
@@ -53,9 +67,11 @@ async function save() {
 </script>
 <template>
   <AppDialog ref="shell" :model-value="!!workUseTarget" title="用於作品" :width="mode === 'new' ? WORK_FORM_WIDTH : 'min(560px, calc(100vw - 32px))'" :draft="[mode, form, selectedWorkId]" :draft-baseline="draftBaseline" :busy="busy" scroll-body @update:model-value="workUseTarget = undefined">
-    <p class="app-dialog-intro">來源卡片：{{ workUseTarget?.cardTitle || (cardIds.length === 1 ? '#' + cardIds[0] : cardIds.length + ' 張卡片') }}。卡片會加入參考素材，正文可獨立撰寫。</p>
+    <p class="app-dialog-intro">{{ sourceIntro }}</p>
     <el-radio-group v-model="mode" :disabled="busy"><el-radio-button value="new">建立新作品</el-radio-button><el-radio-button value="existing">加入既有作品</el-radio-button></el-radio-group>
-    <WorkInfoFields v-if="mode === 'new'" v-model="form" :disabled="busy" />
+    <el-form v-if="mode === 'new'" class="work-use-form" label-position="top" :disabled="busy" @submit.prevent="save">
+      <WorkInfoFields :model-value="form" :experiments="experiments.data.value" />
+    </el-form>
     <section v-else class="existing-picker work-options">
       <el-input v-model="keyword" :disabled="busy" clearable placeholder="搜尋作品名稱" aria-label="搜尋作品名稱" />
       <el-skeleton v-if="works.isPending.value" :rows="3" animated />
@@ -68,4 +84,7 @@ async function save() {
     <template #footer="{ requestClose }"><el-button :disabled="busy" @click="requestClose">取消</el-button><el-button type="primary" :loading="busy" :disabled="(!cardIds.length && !recordIds.length) || (mode === 'existing' && !selectedWorkId)" @click="save">{{ mode === 'new' ? '建立並開始' : '加入作品' }}</el-button></template>
   </AppDialog>
 </template>
-<style scoped>.existing-picker { display: grid; gap: var(--space-sm); margin-top: var(--space-md); }</style>
+<style scoped>
+.work-use-form, .existing-picker { margin-top: var(--space-md); }
+.existing-picker { display: grid; gap: var(--space-sm); }
+</style>

@@ -50,6 +50,7 @@ export interface ExperimentRecordDto {
     title: string
     nourishmentFeelingName: string | null
     nourishmentFeelingColor: NourishmentFeelingColor | null
+    feelingDirection: 'WANT' | 'AVOID' | null
   } | null
 }
 

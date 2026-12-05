@@ -5,6 +5,7 @@ import ExpandableText from '../ExpandableText.vue'
 import { experimentApi } from '../../utils/api/experimentApi'
 import type { ExperimentRecordDto, ExperimentRecordReferenceDto } from '../../types/experiment'
 import { formatDate } from '../../utils/formatDate'
+import UseForWork from '../work/UseForWork.vue'
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -57,8 +58,8 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
   <AppDialog :model-value="modelValue" :title="record?.title || '探索紀錄'" class="record-dialog record-reader-dialog" width="min(680px, calc(100vw - 32px))" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <article v-if="record" class="record-reading">
       <div v-if="record.linkedTaskCard" class="source-task-context">
-        <span>關聯任務：</span><strong>{{ record.linkedTaskCard.title }}</strong>
-        <span v-if="record.linkedTaskCard.nourishmentFeelingName">想感到「{{ record.linkedTaskCard.nourishmentFeelingName }}」</span>
+        <span>關聯研究問題：</span><strong>{{ record.linkedTaskCard.title }}</strong>
+        <span v-if="record.linkedTaskCard.nourishmentFeelingName">{{ record.linkedTaskCard.feelingDirection === 'AVOID' ? '不想感到' : record.linkedTaskCard.feelingDirection === 'WANT' ? '想感到' : '關注感受' }}「{{ record.linkedTaskCard.nourishmentFeelingName }}」</span>
       </div>
       <div v-if="direction" class="direction-context">
         <span class="record-label"><strong>探索方向</strong></span>
@@ -104,6 +105,7 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
         <div><dt>紀錄日期</dt><dd><time :datetime="record.recordedOn">{{ record.recordedOn }}</time></dd></div>
         <div class="record-system-timestamps"><div><dt>建立</dt><dd>{{ formatDate(record.createdAt) }}</dd></div><div><dt>更新</dt><dd>{{ formatDate(record.updatedAt) }}</dd></div></div>
       </dl>
+      <UseForWork :record-id="record.id" :record-title="record.title || '未命名探索紀錄'" :experiment-id="validExperimentId" />
     </article>
     <template #footer="{ requestClose }"><el-button @click="requestClose">關閉</el-button><el-button v-if="record && editable" type="primary" @click="emit('edit')">編輯紀錄</el-button></template>
   </AppDialog>

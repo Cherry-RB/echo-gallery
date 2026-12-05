@@ -30,13 +30,14 @@ beforeEach(() => {
   api.getTopics.mockResolvedValue([])
   api.getRecords.mockResolvedValue({ content: [record], page: 0, size: 20, totalElements: 1, totalPages: 1 })
   api.createRecord.mockResolvedValue({ ...record, id: 11 })
+  api.updateRecord.mockResolvedValue({ ...record, title: '已更新的練習', version: 1 })
   taskApi.listByExperiment.mockResolvedValue({ content: [], page: 0, size: 50, totalElements: 0, totalPages: 0 })
 })
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 describe('探索紀錄工作區', () => {
   it('閱讀彈窗只呈現資料，修改時統一導向編輯紀錄', async () => {
-    const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
     wrappers.push(wrapper)
     await flushPromises()
     expect(wrapper.find('input').exists()).toBe(false)
@@ -49,7 +50,7 @@ describe('探索紀錄工作區', () => {
 
   it('閱讀中的收藏卡片參考使用卡片詳情路由', async () => {
     api.getRecordReferences.mockResolvedValueOnce([{ id: 4, kind: 'CARD', cardId: 12, title: '參考卡片', createdAt: '2026-11-21T01:00:00Z' }])
-    const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
+    const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
     wrappers.push(wrapper)
     await flushPromises()
     expect(wrapper.get('.reference-list a').attributes('href')).toBe('/card/12')
@@ -109,5 +110,43 @@ describe('探索紀錄工作區', () => {
     await flushPromises()
     expect(editorWrapper.props('references')).toEqual([expect.objectContaining({ cardId: 12, title: '參考卡片標題' })])
     expect(editorWrapper.props('referencesLoading')).toBe(false)
+  })
+
+  it('更新成功後立即替換目前列表快取，不必等待重新載入', async () => {
+    api.getRecords.mockReset()
+      .mockResolvedValueOnce({ content: [record], page: 0, size: 20, totalElements: 1, totalPages: 1 })
+      .mockImplementation(() => new Promise(() => {}))
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const editor = {
+      name: 'ExperimentRecordEditor',
+      props: ['modelValue', 'record'],
+      emits: ['save', 'update:modelValue'],
+      template: '<div />',
+    }
+    const card = {
+      name: 'ExperimentRecordCard',
+      props: ['record'],
+      emits: ['edit'],
+      template: '<button @click="$emit(\'edit\', record)">{{ record.title }}</button>',
+    }
+    const wrapper = mount(Workspace, {
+      props: { experimentId: 8 },
+      global: {
+        plugins: [ElementPlus, [VueQueryPlugin, { queryClient }]],
+        stubs: { ExperimentRecordReader: true, ExperimentRecordEditor: editor, ExperimentRecordCard: card, ExperimentTopicManagerDialog: true },
+      },
+    })
+    wrappers.push(wrapper)
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '今天的練習')!.trigger('click')
+    await flushPromises()
+
+    wrapper.getComponent({ name: 'ExperimentRecordEditor' }).vm.$emit('save', {
+      title: '已更新的練習', content: '完整內容', recordedOn: '2026-11-21',
+      understandingNode: true, methodCandidate: false, highlight: 'GENERAL', topicIds: [],
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('已更新的練習')
   })
 })

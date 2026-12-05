@@ -9,26 +9,31 @@ const props = withDefaults(defineProps<{
   cardId?: number
   cardTitle?: string
   recordId?: number
+  recordTitle?: string
   experimentId?: number
   usages?: WorkUsage[]
   showAction?: boolean
-}>(), { showAction: true })
+  compact?: boolean
+}>(), { showAction: true, compact: false })
 
 const ownUsages = useQuery({
-  queryKey: computed(() => ['works', 'usages', props.cardId]),
-  queryFn: () => workApi.usages(props.cardId ? [props.cardId] : [], []),
-  enabled: computed(() => !!props.cardId && props.usages === undefined),
+  queryKey: computed(() => ['works', 'usages', props.cardId ?? null, props.recordId ?? null]),
+  queryFn: () => workApi.usages(props.cardId ? [props.cardId] : [], props.recordId ? [props.recordId] : []),
+  enabled: computed(() => Boolean((props.cardId || props.recordId) && props.usages === undefined)),
   retry: false,
   refetchOnWindowFocus: false,
 })
 const links = computed(() => props.usages ?? ownUsages.data.value ?? [])
-const loadsOwnUsages = computed(() => !!props.cardId && props.usages === undefined)
+const visibleLinks = computed(() => props.compact ? links.value.slice(0, 2) : links.value)
+const hiddenLinkCount = computed(() => Math.max(0, links.value.length - visibleLinks.value.length))
+const loadsOwnUsages = computed(() => Boolean((props.cardId || props.recordId) && props.usages === undefined))
 </script>
 
 <template>
   <div v-if="showAction || links.length || loadsOwnUsages" class="use-work">
-    <el-button v-if="showAction && cardId" link type="primary" @click.stop="workUseTarget = { cardIds: [cardId], cardTitle, experimentId }">用於作品</el-button>
-    <router-link v-for="work in links" :key="work.workId" class="work-usage-link" :to="`/works/${work.workId}`">{{ work.title }}{{ work.archived ? '（已封存）' : '' }}</router-link>
+    <el-button v-if="showAction && (cardId || recordId)" link type="primary" @click.stop="workUseTarget = cardId ? { cardIds: [cardId], cardTitle, experimentId } : { recordIds: [recordId!], recordTitle, experimentId }">用於作品</el-button>
+    <router-link v-for="work in visibleLinks" :key="work.workId" class="work-usage-link" :to="`/works/${work.workId}`">{{ work.title }}{{ work.archived ? '（已封存）' : '' }}</router-link>
+    <span v-if="hiddenLinkCount" class="usage-overflow">另有 {{ hiddenLinkCount }} 個作品</span>
     <p v-if="loadsOwnUsages && ownUsages.isPending.value" class="usage-feedback" role="status">正在載入作品引用…</p>
     <p v-else-if="loadsOwnUsages && ownUsages.isError.value" class="usage-feedback" role="alert">無法載入作品引用。<el-button link type="primary" :loading="ownUsages.isFetching.value" @click="ownUsages.refetch()">重試</el-button></p>
     <p v-else-if="loadsOwnUsages && !links.length" class="usage-feedback">尚未被作品引用。</p>
@@ -42,4 +47,5 @@ const loadsOwnUsages = computed(() => !!props.cardId && props.usages === undefin
 .work-usage-link:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: var(--space-2xs); }
 .use-work :deep(.el-button) { margin: 0; }
 .usage-feedback { margin: 0; color: var(--el-text-color-secondary); font-size: var(--type-secondary); line-height: var(--leading-ui); }
+.usage-overflow { color: var(--el-text-color-secondary); font-size: var(--type-metadata); white-space: nowrap; }
 </style>

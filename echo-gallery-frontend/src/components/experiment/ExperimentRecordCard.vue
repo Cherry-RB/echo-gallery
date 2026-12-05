@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { MoreFilled } from '@element-plus/icons-vue'
 import type { ExperimentRecordDto } from '../../types/experiment'
+import type { WorkUsage } from '../../types/work'
+import UseForWork from '../work/UseForWork.vue'
 
-const props = defineProps<{ record: ExperimentRecordDto; selectedTopicId?: number }>()
+const props = withDefaults(defineProps<{ record: ExperimentRecordDto; selectedTopicId?: number; workUsages?: WorkUsage[] }>(), { workUsages: () => [] })
 const emit = defineEmits<{
   read: [record: ExperimentRecordDto]
   edit: [record: ExperimentRecordDto]
@@ -46,6 +48,7 @@ const command = (value: string) => {
       </div>
     </div>
     <p v-if="record.content" class="content">{{ record.content }}</p>
+    <UseForWork v-if="workUsages.length" :record-id="record.id" :usages="workUsages" :show-action="false" compact @click.stop @keydown.stop />
     <footer class="record-footer">
       <div class="record-tags">
         <el-tag v-for="topic in visibleTopics()" :key="topic.id" size="small" type="info">{{ topic.name }}</el-tag>

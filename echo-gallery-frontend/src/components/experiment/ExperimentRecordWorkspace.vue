@@ -13,8 +13,11 @@ import ExperimentTopicManagerDialog from './ExperimentTopicManagerDialog.vue'
 import SectionHeader from '../ui/SectionHeader.vue'
 import { experimentApi } from '../../utils/api/experimentApi'
 import type { ExperimentRecordDto, ExperimentRecordHighlight, ExperimentRecordRequest, ExperimentTopicDto } from '../../types/experiment'
+import type { PageResponse } from '../../types/card'
 import type { ExperimentTaskDto } from '../../types/experimentTask'
 import { experimentTaskApi } from '../../utils/api/experimentTaskApi'
+import { workApi } from '../../utils/api/workApi'
+import type { WorkUsage } from '../../types/work'
 
 const props = defineProps<{ experimentId: number; desiredOutcome?: string | null }>()
 const client = useQueryClient()
@@ -32,6 +35,21 @@ const displayPage = computed(() => page.value + 1)
 const returnToReader = ref(false)
 let createAttempt: { requestId: string; payload: string } | null = null
 const query = useQuery({ queryKey: computed(() => ['experiment-records', props.experimentId, page.value, keyword.value, sort.value, appliedFilters.value]), queryFn: () => experimentApi.getRecords(props.experimentId, page.value, 20, { keyword: keyword.value, sort: sort.value, ...appliedFilters.value }) })
+const visibleRecordIds = computed(() => query.data.value?.content.map(record => record.id) ?? [])
+const workUsages = useQuery({
+  queryKey: computed(() => ['works', 'usages', 'records', visibleRecordIds.value]),
+  queryFn: () => workApi.usages([], visibleRecordIds.value),
+  enabled: computed(() => visibleRecordIds.value.length > 0),
+})
+const usagesByRecord = computed<Record<number, WorkUsage[]>>(() => {
+  const grouped: Record<number, WorkUsage[]> = {}
+  for (const usage of workUsages.data.value ?? []) {
+    if (usage.recordId == null) continue
+    const recordUsages = grouped[usage.recordId] ?? (grouped[usage.recordId] = [])
+    recordUsages.push(usage)
+  }
+  return grouped
+})
 const tasks = useQuery({ queryKey: computed(() => ['experiment-tasks', props.experimentId, 'all']), queryFn: () => experimentTaskApi.listByExperiment(props.experimentId, { status: 'ALL', size: 50 }) })
 const editingReferences = useQuery({ queryKey: computed(() => ['experiment-record-references', props.experimentId, editing.value?.id]), queryFn: () => experimentApi.getRecordReferences(props.experimentId, editing.value!.id), enabled: computed(() => editorVisible.value && editing.value != null) })
 const topics = useQuery<ExperimentTopicDto[]>({ queryKey: computed(() => ['experiment-topics', props.experimentId]), queryFn: () => experimentApi.getTopics(props.experimentId) })
@@ -53,6 +71,13 @@ const invalidate = () => Promise.all([
   client.invalidateQueries({ queryKey: ['experiments'] }),
   client.invalidateQueries({ queryKey: ['overview'] }),
 ])
+const updateRecordCaches = (record: ExperimentRecordDto) => {
+  client.setQueriesData<PageResponse<ExperimentRecordDto>>(
+    { queryKey: ['experiment-records', props.experimentId] },
+    cached => cached ? { ...cached, content: cached.content.map(item => item.id === record.id ? record : item) } : cached,
+  )
+  if (reading.value?.id === record.id) reading.value = record
+}
 const save = useMutation({
   mutationFn: (payload: ExperimentRecordRequest) => {
     if (editing.value) return experimentApi.updateRecord(props.experimentId, editing.value.id, payload)
@@ -61,7 +86,15 @@ const save = useMutation({
     createAttempt ??= { requestId: crypto.randomUUID(), payload: serialized }
     return experimentApi.createRecord(props.experimentId, { ...payload, requestId: createAttempt.requestId })
   },
-  onSuccess: async record => { createAttempt = null; editorVisible.value = false; editing.value = null; await invalidate(); if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }; ElMessage.success('已儲存探索紀錄。') },
+  onSuccess: record => {
+    createAttempt = null
+    if (editing.value) updateRecordCaches(record)
+    editorVisible.value = false
+    editing.value = null
+    if (returnToReader.value) { reading.value = record; readerVisible.value = true; returnToReader.value = false }
+    void invalidate()
+    ElMessage.success('已儲存探索紀錄。')
+  },
   onError: error => { if (!editing.value && axios.isAxiosError(error) && [400, 422].includes(error.response?.status ?? 0)) createAttempt = null; ElMessage.error(error instanceof Error && error.message.startsWith('新增紀錄') ? error.message : '儲存失敗，請稍後再試。') },
 })
 const openCreate = () => { createAttempt = null; editing.value = null; editorVisible.value = true }
@@ -167,8 +200,8 @@ const remove = async (record: ExperimentRecordDto) => {
         <el-skeleton v-if="query.isLoading.value" :rows="5" animated />
         <el-result v-else-if="query.isError.value" icon="error" title="無法載入探索紀錄"><template #extra><el-button @click="query.refetch()">重新載入</el-button></template></el-result>
         <el-empty v-else-if="!query.data.value?.content.length" description="尚無符合條件的探索紀錄"><el-button type="primary" @click="openCreate">新增探索紀錄</el-button></el-empty>
-        <ExperimentRecordList v-else-if="view === 'list'" :records="query.data.value.content" :selected-topic-id="activeTopicId" @read="openRead" @edit="openEdit" @repeat="repeat" @remove="remove" />
-        <div v-else class="record-grid"><ExperimentRecordCard v-for="record in query.data.value.content" :key="record.id" :record="record" :selected-topic-id="activeTopicId" @read="openRead" @edit="openEdit" @repeat="repeat" @remove="remove" /></div>
+        <ExperimentRecordList v-else-if="view === 'list'" :records="query.data.value.content" :selected-topic-id="activeTopicId" :usages-by-record="usagesByRecord" @read="openRead" @edit="openEdit" @repeat="repeat" @remove="remove" />
+        <div v-else class="record-grid"><ExperimentRecordCard v-for="record in query.data.value.content" :key="record.id" :record="record" :selected-topic-id="activeTopicId" :work-usages="usagesByRecord[record.id] ?? []" @read="openRead" @edit="openEdit" @repeat="repeat" @remove="remove" /></div>
       </div>
     </div>
     <el-pagination v-if="(query.data.value?.totalElements ?? 0) > (query.data.value?.size ?? 20)" :current-page="displayPage" :page-size="query.data.value?.size ?? 20" :total="query.data.value?.totalElements ?? 0" layout="prev, pager, next" class="record-pagination" @update:current-page="changePage" />

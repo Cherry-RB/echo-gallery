@@ -7,10 +7,10 @@ import type { WorkUsage } from '../../types/work'
 
 vi.mock('../../utils/api/workApi', () => ({ workApi: { usages: vi.fn() } }))
 const wrappers: ReturnType<typeof mount>[] = [], clients: QueryClient[] = []
-function render(usages?: WorkUsage[]) {
+function render(usages?: WorkUsage[], target: { cardId?: number; recordId?: number } = { cardId: 11 }) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: 3, retryDelay: 0, gcTime: 0 } } })
   clients.push(client)
-  const wrapper = mount(UseForWork, { props: { cardId: 11, showAction: false, usages }, global: {
+  const wrapper = mount(UseForWork, { props: { ...target, showAction: false, usages }, global: {
     plugins: [[VueQueryPlugin, { queryClient: client }]],
     stubs: {
       RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' },
@@ -49,5 +49,10 @@ describe('卡片作品引用回饋', () => {
     expect(wrapper.get('a').text()).toBe('已封存作品（已封存）')
     expect(workApi.usages).not.toHaveBeenCalled()
     expect(wrapper.find('[role="status"]').exists()).toBe(false)
+  })
+  it('探索紀錄會以紀錄 ID 查詢作品引用', async () => {
+    vi.mocked(workApi.usages).mockResolvedValueOnce([])
+    render(undefined, { recordId: 21 })
+    await vi.waitFor(() => expect(workApi.usages).toHaveBeenCalledWith([], [21]))
   })
 })

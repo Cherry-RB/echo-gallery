@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { MoreFilled } from '@element-plus/icons-vue'
 import type { ExperimentRecordDto } from '../../types/experiment'
+import type { WorkUsage } from '../../types/work'
+import UseForWork from '../work/UseForWork.vue'
 
-defineProps<{ records: ExperimentRecordDto[]; selectedTopicId?: number }>()
+withDefaults(defineProps<{ records: ExperimentRecordDto[]; selectedTopicId?: number; usagesByRecord?: Record<number, WorkUsage[]> }>(), { usagesByRecord: () => ({}) })
 const emit = defineEmits<{
   read: [record: ExperimentRecordDto]
   edit: [record: ExperimentRecordDto]
@@ -18,7 +20,7 @@ const command = (value: string, record: ExperimentRecordDto) => {
 
 <template>
   <div class="record-index" aria-label="探索紀錄列表">
-    <div class="record-index-heading" aria-hidden="true"><span>紀錄日期</span><span>紀錄</span><span>做法</span><span>主題與標記</span><span /></div>
+    <div class="record-index-heading" aria-hidden="true"><span>紀錄日期</span><span>紀錄</span><span>主題與標記</span><span>作品關聯</span><span /></div>
     <article v-for="record in records" :key="record.id" class="record-index-row" role="button" tabindex="0" :aria-label="`閱讀探索紀錄：${record.title || '探索紀錄'}`" @click="emit('read', record)" @keydown.enter.self.prevent="emit('read', record)" @keydown.space.self.prevent="emit('read', record)">
       <time :datetime="record.recordedOn">{{ record.recordedOn }}</time>
       <div class="index-main"><h3>{{ record.title || '探索紀錄' }}</h3><p v-if="record.content" class="index-excerpt">{{ record.content }}</p></div>
@@ -28,6 +30,7 @@ const command = (value: string, record: ExperimentRecordDto) => {
         <el-tag v-if="record.methodCandidate" size="small">方法備選</el-tag>
         <el-tag v-if="record.highlight !== 'GENERAL'" size="small" type="success">{{ record.highlight === 'GAIN' ? '有所收穫' : record.highlight === 'CHALLENGE_OVERCOME' ? '克服困難' : '高峰體驗' }}</el-tag>
       </div>
+      <UseForWork v-if="usagesByRecord[record.id]?.length" :record-id="record.id" :usages="usagesByRecord[record.id]" :show-action="false" compact @click.stop @keydown.stop />
       <div class="index-actions" @click.stop @keydown.stop>
         <el-dropdown trigger="click" @command="command($event, record)"><el-button text circle :icon="MoreFilled" :aria-label="`紀錄操作：${record.title || '探索紀錄'}`" /><template #dropdown><el-dropdown-menu><el-dropdown-item command="repeat">再記一筆</el-dropdown-item><el-dropdown-item command="edit">編輯</el-dropdown-item><el-dropdown-item command="delete" divided>刪除</el-dropdown-item></el-dropdown-menu></template></el-dropdown>
       </div>

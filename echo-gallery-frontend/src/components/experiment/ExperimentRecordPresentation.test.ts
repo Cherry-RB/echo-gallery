@@ -20,7 +20,7 @@ const dialogStub = {
   name: 'AppDialog', props: ['modelValue', 'title', 'draft', 'draftReady', 'busy', 'scrollBody'], emits: ['opened', 'update:modelValue'],
   template: '<section v-if="modelValue"><header><slot name="header"><h2>{{ title }}</h2></slot></header><slot /><footer><slot name="footer" :request-close="() => $emit(\'update:modelValue\', false)" /></footer></section>',
 }
-const global = { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, CardPickerDialog: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }
+const global = { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, CardPickerDialog: true, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }
 
 describe('探索紀錄的閱讀與輸入', () => {
   it('長摘要交由 CSS 依行數收束，開啟閱讀仍傳回完整紀錄', async () => {
