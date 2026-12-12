@@ -78,6 +78,12 @@ const recordTaskContext = computed(() => {
   }
 })
 const boardLink = computed(() => ({ path: '/experiments/tasks', query: { experiment: String(props.experiment?.id ?? ''), status: status.value, ...(feelingId.value ? { feeling: String(feelingId.value) } : {}) } }))
+const openTask = (task: ExperimentTaskDto) => {
+  const sameContext = !props.standalone && String(route.query.researchQuestion) === String(task.id)
+  void router.push({ path: `/experiments/${task.experiment.id}`, query: { ...(!props.standalone ? route.query : {}), researchQuestion: String(task.id) }, hash: '#exploration-records' }).then(() => {
+    if (sameContext) document.getElementById('exploration-records')?.scrollIntoView({ block: 'start' })
+  })
+}
 
 watch(() => props.experiment?.id, value => { if (value) experimentId.value = value })
 watch([status, feelingId, experimentId], () => {
@@ -175,9 +181,13 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
   createAttempt ??= { requestId: crypto.randomUUID(), payload }
   recordSaving.value = true
   try {
-    await experimentApi.createRecord(task.experiment.id, { ...value, linkedTaskCardId: task.id, requestId: createAttempt.requestId })
+    await experimentApi.createRecord(task.experiment.id, { ...value, requestId: createAttempt.requestId })
     await Promise.all([
       client.invalidateQueries({ queryKey: ['experiment-records', task.experiment.id] }),
+      client.invalidateQueries({ queryKey: ['experiment-templates'] }),
+      client.invalidateQueries({ queryKey: ['experiment-template'] }),
+      client.invalidateQueries({ queryKey: ['overview'] }),
+      client.invalidateQueries({ queryKey: ['experiment-topics', task.experiment.id] }),
       client.invalidateQueries({ queryKey: ['experiment-task-records', task.id] }),
       client.invalidateQueries({ queryKey: ['experiment', task.experiment.id] }),
       client.invalidateQueries({ queryKey: ['experiments'] }),
@@ -217,7 +227,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
     <el-skeleton v-if="tasks.isPending.value" :rows="5" animated />
     <el-result v-else-if="tasks.isError.value" icon="error" title="無法載入研究問題"><template #extra><el-button @click="tasks.refetch()">重新載入</el-button></template></el-result>
     <div v-else-if="tasks.data.value?.content.length" class="task-grid">
-      <ExperimentTaskCard v-for="task in tasks.data.value.content" :key="task.id" :task="task" :show-experiment="standalone" :read-only="Boolean(experiment?.isArchived)" :feedback-busy="feedbackBusyId != null || Object.values(feedbackContexts).some(context => context.undoBusy)" :recent-feedback="feedbackContexts[task.id]?.undoAvailable ? feedbackContexts[task.id]?.outcome : null" @edit="openEdit" @status="setTaskStatus" @delete="deleteTask" @feedback="feedback" @undo-feedback="undoFeedback" @record="openRecord" />
+      <ExperimentTaskCard v-for="task in tasks.data.value.content" :key="task.id" :task="task" :show-experiment="standalone" :read-only="Boolean(experiment?.isArchived)" :feedback-busy="feedbackBusyId != null || Object.values(feedbackContexts).some(context => context.undoBusy)" :recent-feedback="feedbackContexts[task.id]?.undoAvailable ? feedbackContexts[task.id]?.outcome : null" @open="openTask" @edit="openEdit" @status="setTaskStatus" @delete="deleteTask" @feedback="feedback" @undo-feedback="undoFeedback" @record="openRecord" />
     </div>
     <div v-else class="compact-empty">
       <p>{{ feelingId || (standalone && experimentId) ? '沒有符合條件的研究問題。' : status === 'ACTIVE' ? '還沒有啟用的研究問題。' : `沒有${statusLabel}的研究問題。` }}</p>
@@ -232,7 +242,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
 
   <ExperimentTaskFormDialog v-model="taskFormVisible" :task="editingTask" :fixed-experiment="experiment" :initial-experiment-id="experimentId" :initial-feeling-id="selectedFeeling && !selectedFeeling.archived ? selectedFeeling.id : undefined" @saved="invalidateTasks" />
   <NourishmentFeelingManagerDialog v-if="standalone" v-model="feelingManagerVisible" />
-  <ExperimentRecordEditor :model-value="recordEditorVisible" :saving="recordSaving" :direction="editorDirection" :task-options="recordSourceTask ? [recordSourceTask] : []" :topic-options="contextTopics.data.value ?? []" :topics-loading="contextTopics.isPending.value" :topics-error="contextTopics.isError.value" :task-context="recordTaskContext" @update:model-value="recordEditorVisible = $event" @retry-topics="contextTopics.refetch()" @undo-feedback="recordSourceTask && undoFeedback(recordSourceTask)" @save="saveRecord" />
+  <ExperimentRecordEditor :model-value="recordEditorVisible" :experiment-id="recordSourceTask?.experiment.id" :saving="recordSaving" :direction="editorDirection" :task-options="recordSourceTask ? [recordSourceTask] : []" :topic-options="contextTopics.data.value ?? []" :topics-loading="contextTopics.isPending.value" :topics-error="contextTopics.isError.value" :task-context="recordTaskContext" @update:model-value="recordEditorVisible = $event" @retry-topics="contextTopics.refetch()" @undo-feedback="recordSourceTask && undoFeedback(recordSourceTask)" @save="saveRecord" />
 </template>
 
 <style scoped>
@@ -245,7 +255,7 @@ const saveRecord = async (value: ExperimentRecordRequest) => {
 .task-filters { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
 .task-filters :deep(.el-select) { width: 210px; }
 .result-summary { margin: var(--space-sm) 0; color: var(--el-text-color-secondary); font-size: var(--type-meta); }
-.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); align-items: start; gap: var(--space-md); }
+.task-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(240px, calc(25% - 12px))), 1fr)); align-items: start; gap: var(--space-md); }
 .compact-empty { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); padding: var(--space-lg) 0; color: var(--el-text-color-secondary); font-size: var(--type-secondary); }
 .task-collection-embedded .compact-empty { padding: var(--space-md) 0; }
 .empty-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }

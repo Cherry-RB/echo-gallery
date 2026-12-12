@@ -20,7 +20,7 @@ const command = (value: string, record: ExperimentRecordDto) => {
 
 <template>
   <div class="record-index" aria-label="探索紀錄列表">
-    <div class="record-index-heading" aria-hidden="true"><span>紀錄日期</span><span>紀錄</span><span>主題與標記</span><span>作品關聯</span><span /></div>
+    <div class="record-index-heading" aria-hidden="true"><span>紀錄日期</span><span>紀錄</span><span>探索主題與標記</span><span>作品關聯</span><span /></div>
     <article v-for="record in records" :key="record.id" class="record-index-row" role="button" tabindex="0" :aria-label="`閱讀探索紀錄：${record.title || '探索紀錄'}`" @click="emit('read', record)" @keydown.enter.self.prevent="emit('read', record)" @keydown.space.self.prevent="emit('read', record)">
       <time :datetime="record.recordedOn">{{ record.recordedOn }}</time>
       <div class="index-main"><h3>{{ record.title || '探索紀錄' }}</h3><p v-if="record.content" class="index-excerpt">{{ record.content }}</p></div>

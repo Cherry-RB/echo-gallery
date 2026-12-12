@@ -22,14 +22,17 @@ public class ExperimentOrganizationService {
     @Transactional(readOnly = true)
     public List<ExperimentOrganizationResponses.Topic> topics(Long experimentId) {
         owned(experimentId);
-        return topics.findByExperimentIdOrdered(experimentId).stream().map(ExperimentOrganizationResponses.Topic::from).toList();
+        var counts = recordTopics.countByExperiment(experimentId).stream().collect(java.util.stream.Collectors.toMap(ExperimentRecordTopicRepository.TopicCount::getTopicId, ExperimentRecordTopicRepository.TopicCount::getRecordCount));
+        return topics.findByExperimentIdOrdered(experimentId).stream().map(topic -> ExperimentOrganizationResponses.Topic.from(topic, counts.getOrDefault(topic.getId(), 0L))).toList();
     }
 
     @Transactional
     public ExperimentOrganizationResponses.Topic createTopic(Long experimentId, ExperimentOrganizationRequests.Topic request) {
         var experiment = owned(experimentId);
         String name = request.name().trim();
-        try { return ExperimentOrganizationResponses.Topic.from(topics.save(new ExperimentTopic(experiment, name, topics.maxDisplayOrderByExperimentId(experimentId) + 1))); }
+        var topic = new ExperimentTopic(experiment, name, topics.maxDisplayOrderByExperimentId(experimentId) + 1);
+        topic.setDescription(normalizeDescription(request.description()));
+        try { return ExperimentOrganizationResponses.Topic.from(topics.save(topic)); }
         catch (org.springframework.dao.DataIntegrityViolationException ex) { throw new ResponseStatusException(HttpStatus.CONFLICT, "相同主題已存在"); }
     }
 
@@ -37,6 +40,7 @@ public class ExperimentOrganizationService {
     public ExperimentOrganizationResponses.Topic renameTopic(Long experimentId, Long topicId, ExperimentOrganizationRequests.Topic request) {
         var topic = ownedTopic(experimentId, topicId);
         topic.rename(request.name().trim());
+        if (request.description() != null) topic.setDescription(normalizeDescription(request.description()));
         try { return ExperimentOrganizationResponses.Topic.from(topics.saveAndFlush(topic)); }
         catch (org.springframework.dao.DataIntegrityViolationException ex) { throw new ResponseStatusException(HttpStatus.CONFLICT, "此資料已存在，請更換後重試"); }
     }
@@ -98,4 +102,5 @@ public class ExperimentOrganizationService {
     private ExperimentRecord ownedRecord(Long experimentId, Long id) { return records.findByIdAndExperimentIdAndExperimentUserId(id, experimentId, owner()).orElseThrow(this::missing); }
     private Long owner() { Long id = SecurityUtil.getCurrentUserId(); if (id == null) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "需要登入"); return id; }
     private ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到實驗資料"); }
+    private String normalizeDescription(String value) { return value == null || value.isBlank() ? null : value.strip(); }
 }

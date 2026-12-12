@@ -52,6 +52,7 @@ export interface ExperimentRecordDto {
     nourishmentFeelingColor: NourishmentFeelingColor | null
     feelingDirection: 'WANT' | 'AVOID' | null
   } | null
+  linkedTemplate?: { id: number; method: string; archived: boolean } | null
 }
 
 export interface ExperimentRecordRequest {
@@ -66,9 +67,27 @@ export interface ExperimentRecordRequest {
   references?: ExperimentRecordReferenceRequest[] | null
   requestId?: string
   expectedVersion?: number
+  linkedTemplateId?: number | null
+  clearLinkedTemplate?: boolean
 }
 
-export interface ExperimentTopicDto { id: number; name: string; pinnedSlot: number | null; displayOrder: number; createdAt: string }
+export interface ExperimentTemplatePreset {
+  linkedTaskCardId: number | null
+  topicIds: number[]
+  title: string | null
+  content: string | null
+  understandingNode: boolean
+  methodCandidate: boolean
+  highlight: ExperimentRecordHighlight
+  references: ExperimentRecordReferenceRequest[]
+}
+export interface ExperimentTemplateDto {
+  id: number; experimentId: number; experimentTitle: string; experimentArchived: boolean
+  method: string; preset: ExperimentTemplatePreset; archived: boolean; pinned: boolean
+  version: number; recordCount: number; updatedAt: string
+}
+
+export interface ExperimentTopicDto { id: number; name: string; description?: string | null; pinnedSlot: number | null; displayOrder: number; createdAt: string; recordCount?: number | null }
 export interface ExperimentRecordReferenceDto { id: number; kind: 'CARD' | 'URL'; cardId: number | null; title: string | null; url: string | null; label: string | null; createdAt: string }
 export interface ExperimentRecordReferenceRequest { kind: 'CARD' | 'URL'; cardId?: number | null; url?: string | null; label?: string | null }
 

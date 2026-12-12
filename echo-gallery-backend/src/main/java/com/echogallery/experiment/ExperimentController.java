@@ -84,9 +84,12 @@ public class ExperimentController {
             @RequestParam(name = "topicIds", defaultValue = "") String topicIds,
             @RequestParam(name = "topicMatch", defaultValue = "ANY") String topicMatch,
             @RequestParam(name = "unclassified", required = false) Boolean unclassified,
+            @RequestParam(name = "linkedTaskCardId", required = false) Long linkedTaskCardId,
+            @RequestParam(name = "unlinkedTask", required = false) Boolean unlinkedTask,
+            @RequestParam(name = "linkedTemplateId", required = false) Long linkedTemplateId,
             @RequestParam(name = "sort", defaultValue = "recordedOn,DESC") String sort) {
         var parsedTopicIds = parseTopicIds(topicId, topicIds);
-        return ResponseEntity.ok(experimentRecordService.list(experimentId, keyword, understandingNode, methodCandidate, highlight, dateFrom, dateTo, parsedTopicIds, topicMatch, unclassified, page, size, sort));
+        return ResponseEntity.ok(experimentRecordService.list(experimentId, keyword, understandingNode, methodCandidate, highlight, dateFrom, dateTo, parsedTopicIds, topicMatch, unclassified, linkedTaskCardId, unlinkedTask, linkedTemplateId, page, size, sort));
     }
 
     private static java.util.List<Long> parseTopicIds(Long topicId, String topicIds) {

@@ -19,12 +19,18 @@ import type { TreasureSummary } from '../../types/treasure'
 import { formatDate } from '../../utils/formatDate'
 import { overviewApi } from '../../utils/api/overviewApi'
 import type { OverviewAttentionSignal } from '../../types/overview'
+import type { ExperimentTemplateDto } from '../../types/experiment'
+import { experimentApi } from '../../utils/api/experimentApi'
+import ExperimentTemplateQuickRecord from '../../components/experiment/ExperimentTemplateQuickRecord.vue'
 
 const router = useRouter()
 const selectedTreasure = ref<TreasureSummary | null>(null)
 const treasureTrialVisible = ref(false)
 const treasureYieldVisible = ref(false)
 const treasureHistoryVisible = ref(false)
+const recordingTemplate = ref<ExperimentTemplateDto | null>(null)
+const templateEditorVisible = ref(false)
+const pinnedTemplates = useQuery({ queryKey: ['experiment-templates', 'overview'], queryFn: () => experimentApi.getTemplates({ size: 3 }) })
 const { data: overview, isLoading, isError, refetch } = useQuery({
   queryKey: ['overview', 'current'],
   queryFn: overviewApi.getCurrentOverview,
@@ -98,6 +104,17 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
     <div class="overview-workspace app-workspace app-workspace--edge-to-edge">
       <div class="overview-stack app-stack">
     <GoalOverview />
+    <div v-if="pinnedTemplates.isError.value" class="overview-state">
+      無法載入釘選的試法模板。<el-button link type="primary" @click="pinnedTemplates.refetch()">重新載入</el-button>
+    </div>
+    <section v-if="pinnedTemplates.data.value?.content.some(item => item.pinned)" class="experiment-tries-panel" aria-label="釘選的試法模板">
+      <SectionHeader title="正在嘗試"><template #actions><router-link class="overview-all-link" to="/experiments/templates">查看試法模板</router-link></template></SectionHeader>
+      <div class="experiment-try-list"><article v-for="item in pinnedTemplates.data.value.content.filter(item => item.pinned)" :key="item.id" class="experiment-try-item">
+        <div class="experiment-try-title-row"><span>{{ item.experimentTitle }}</span><span class="experiment-try-record-action"><el-button class="app-card-record-action" link type="primary" size="small" @click="recordingTemplate = item; templateEditorVisible = true">＋紀錄</el-button><el-button link type="primary" @click="router.push({ path: `/experiments/${item.experimentId}`, query: { template: String(item.id) }, hash: '#exploration-records' })">試法紀錄 {{ item.recordCount }}</el-button></span></div>
+        <p class="experiment-try-summary">{{ item.method }}</p>
+      </article></div>
+    </section>
+    <ExperimentTemplateQuickRecord v-model="templateEditorVisible" :template="recordingTemplate" />
     <div v-if="isLoading" class="overview-state">正在整理觀測資料…</div>
     <el-result v-else-if="isError" icon="error" title="暫時無法取得觀測資料" sub-title="請稍後再試。">
       <template #extra><el-button type="primary" @click="refetch()">重新載入</el-button></template>
@@ -252,6 +269,10 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
 .experiment-try-item:hover, .experiment-try-item:focus-within { border-color: var(--el-color-primary-light-5); }
 .experiment-try-title:hover span, .experiment-try-title:focus-visible span, .experiment-try-summary:hover strong, .experiment-try-summary:focus-visible strong { color: var(--el-color-primary); }
 .experiment-try-record-action { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--space-xs); }
+.experiment-tries-panel .experiment-try-title-row { flex-wrap: wrap; }
+.experiment-tries-panel .experiment-try-title-row > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.experiment-tries-panel .experiment-try-record-action { flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.experiment-try-record-action :deep(.el-button + .el-button) { margin-left: 0; }
 .action-grid, .content-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .action-grid--single { grid-template-columns: minmax(0, 1fr); }
 .action-grid { align-items: start; }

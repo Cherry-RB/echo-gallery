@@ -111,6 +111,55 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void savesTopicDescriptionAndCountsAllLinkedRecords() throws Exception {
+        String owner = register("topic-description-owner");
+        long experimentId = createExperiment(owner);
+        var created = mvc.perform(post("/api/experiments/{id}/topics", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"散步\",\"description\":\"第一行\\n第二行\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.description").value("第一行\n第二行")).andReturn();
+        long topicId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        long first = createRecord(owner, experimentId, "第一筆");
+        long second = createRecord(owner, experimentId, "第二筆");
+        setTopics(owner, experimentId, first, topicId);
+        setTopics(owner, experimentId, second, topicId);
+        mvc.perform(get("/api/experiments/{id}/topics", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(owner)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].recordCount").value(2));
+        mvc.perform(put("/api/experiments/{id}/topics/{topicId}", experimentId, topicId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"散步\",\"description\":\"\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.description").doesNotExist());
+    }
+
+    @Test
+    void combinesResearchQuestionTopicAndMarkerFilters() throws Exception {
+        String owner = register("record-cross-filter-owner");
+        long experimentId = createExperiment(owner);
+        long topicId = createTopic(owner, experimentId, "運動");
+        var taskResponse = mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"title\":\"如何喜歡運動\"}".formatted(experimentId)))
+                .andExpect(status().isCreated()).andReturn();
+        long taskId = json.readTree(taskResponse.getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(post("/api/experiments/{id}/records", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"河堤散步\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":true,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"%s\",\"linkedTaskCardId\":%d,\"topicIds\":[%d]}".formatted(UUID.randomUUID(), taskId, topicId)))
+                .andExpect(status().isOk());
+        createRecord(owner, experimentId, "沒有關聯的紀錄");
+        mvc.perform(get("/api/experiments/{id}/records", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("linkedTaskCardId", String.valueOf(taskId))
+                        .param("topicIds", String.valueOf(topicId)).param("understandingNode", "true")
+                        .param("keyword", "河堤"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/experiments/{id}/records", experimentId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("linkedTaskCardId", String.valueOf(taskId))
+                        .param("topicIds", String.valueOf(topicId)).param("methodCandidate", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+    }
+
+    @Test
     void filtersMultipleTopicsWithAnyOrAllSemantics() throws Exception {
         String owner = register("record-topic-filter-owner");
         long experimentId = createExperiment(owner);

@@ -9,7 +9,11 @@ public record ExperimentRecordResponse(
         boolean understandingNode, boolean methodCandidate, ExperimentRecordDraft.Highlight highlight,
         long version, ZonedDateTime createdAt, ZonedDateTime updatedAt,
         java.util.List<ExperimentOrganizationResponses.Topic> topics,
-        LinkedTaskCard linkedTaskCard) {
+        LinkedTaskCard linkedTaskCard, LinkedTemplate linkedTemplate) {
+
+    public record LinkedTemplate(Long id, String method, boolean archived) {
+        static LinkedTemplate from(ExperimentTemplate template) { return template == null ? null : new LinkedTemplate(template.getId(), template.getMethod(), template.isArchived()); }
+    }
 
     public record LinkedTaskCard(
             Long id, String title, String nourishmentFeelingName,
@@ -33,6 +37,6 @@ public record ExperimentRecordResponse(
         return new ExperimentRecordResponse(record.getId(), record.getTitle(), record.getContent(),
                 record.getRecordedOn(), record.isUnderstandingNode(),
                 record.isMethodCandidate(), record.getHighlight(), record.getVersion(), record.getCreatedAt(),
-                record.getUpdatedAt(), topics, LinkedTaskCard.from(record.getLinkedTaskCard()));
+                record.getUpdatedAt(), topics, LinkedTaskCard.from(record.getLinkedTaskCard()), LinkedTemplate.from(record.getLinkedTemplate()));
     }
 }

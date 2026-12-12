@@ -32,6 +32,16 @@ const global = {
 }
 
 describe('研究問題卡', () => {
+  it('卡片主體可導覽，回饋及新增紀錄不觸發導覽', async () => {
+    const wrapper = mount(ExperimentTaskCard, { props: { task }, global })
+    await wrapper.get('h3').trigger('click')
+    expect(wrapper.emitted('open')).toEqual([[task]])
+    await wrapper.get('.task-record').trigger('click')
+    await wrapper.get('.feedback-actions button').trigger('click')
+    expect(wrapper.emitted('open')).toHaveLength(1)
+    await wrapper.get('article').trigger('keydown.enter')
+    expect(wrapper.emitted('open')).toHaveLength(2)
+  })
   it('在卡片底列以三個 icon 選項累積回饋', async () => {
     const wrapper = mount(ExperimentTaskCard, { props: { task }, global })
     const buttons = wrapper.findAll('.feedback-actions button')

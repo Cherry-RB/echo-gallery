@@ -128,11 +128,11 @@ const feelingCreated = async (created: NourishmentFeelingDto) => {
     <p v-if="experimentName" class="experiment-context">所屬實驗：<strong>{{ experimentName }}</strong></p>
     <el-form class="task-form" label-position="top" :disabled="saving" @submit.prevent="submit">
       <el-form-item v-if="!experimentName" label="所屬實驗" required>
-        <el-select v-model="form.experimentId" filterable placeholder="選擇實驗主題" :loading="experiments.isPending.value">
+        <el-select v-model="form.experimentId" filterable placeholder="選擇研究領域" :loading="experiments.isPending.value">
           <el-option v-for="item in experiments.data.value?.content ?? []" :key="item.id" :label="item.title" :value="item.id" />
         </el-select>
       </el-form-item>
-      <el-form-item label="研究問題" required><el-input v-model="form.title" maxlength="255" placeholder="想驗證、理解或改變什麼？" /></el-form-item>
+      <el-form-item label="研究問題" required><el-input v-model="form.title" maxlength="255" placeholder="遇到什麼困難與挑戰？" /></el-form-item>
       <el-form-item class="feeling-setting-field" :error="feelingSettingError">
         <template #label><span class="field-label">感受設定（選填）</span><el-button v-if="selectableFeelings.length" link type="primary" size="small" :disabled="saving" @click="openFeeling">＋建立感受</el-button></template>
         <p v-if="feelings.isError.value" class="field-empty" role="alert">無法載入滋養感受。<el-button link type="primary" @click="feelings.refetch()">重試</el-button></p>
@@ -146,7 +146,7 @@ const feelingCreated = async (created: NourishmentFeelingDto) => {
         </div>
         <p v-if="form.nourishmentFeelingId === null && selectableFeelings.length" class="field-help">先選擇期待感受，再設定想感到或不想感到</p>
       </el-form-item>
-      <el-form-item label="問題分析（選填）"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="10000" placeholder="分析目前狀況、可能原因、判斷依據或期待觀察到的改變。" /></el-form-item>
+      <el-form-item label="分析/解方（選填）"><el-input v-model="form.description" type="textarea" :rows="3" maxlength="10000" placeholder="目前怎麼理解這個困難？有哪些線索、可能原因或想嘗試的解方？" /></el-form-item>
     </el-form>
     </template>
     <template #footer="{ requestClose }">

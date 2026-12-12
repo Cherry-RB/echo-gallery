@@ -466,6 +466,13 @@ code {
   padding: var(--space-md);
 }
 
+/* 卡片內的快速新增紀錄沿用研究問題卡的文字尺寸與點擊高度。 */
+.app-card-record-action.el-button {
+  min-height: 28px;
+  padding-inline: 6px;
+  font-size: var(--type-secondary);
+}
+
 .app-summary-card .el-card__body {
   padding: var(--panel-padding);
 }

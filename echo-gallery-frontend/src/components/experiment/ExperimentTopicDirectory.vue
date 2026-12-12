@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { Search, Setting } from '@element-plus/icons-vue'
 import type { ExperimentTopicDto } from '../../types/experiment'
+import RecordCount from '../ui/RecordCount.vue'
 
 const props = defineProps<{
   topics: ExperimentTopicDto[]
@@ -20,30 +21,30 @@ const isSelected = (id: number) => props.selectedIds?.length === 1 && props.sele
 </script>
 
 <template>
-  <nav class="topic-directory" aria-label="主題目錄">
+  <nav class="topic-directory" aria-label="探索主題目錄">
     <header class="directory-heading">
-      <h3>主題</h3>
-      <el-button link type="primary" size="small" :icon="Setting" aria-label="管理主題" @click="emit('manage')">管理</el-button>
+      <h3>探索主題</h3>
+      <el-button link type="primary" size="small" :icon="Setting" aria-label="管理探索主題" @click="emit('manage')">管理</el-button>
     </header>
-    <el-input v-model="search" class="directory-search" size="small" :prefix-icon="Search" clearable placeholder="搜尋主題" aria-label="搜尋主題名稱" />
+    <el-input v-model="search" class="directory-search" size="small" :prefix-icon="Search" clearable placeholder="搜尋探索主題" aria-label="搜尋探索主題名稱" />
     <div class="directory-shortcuts">
       <button type="button" class="topic-link" :class="{ active: !selectedIds?.length && !unclassified }" :aria-current="!selectedIds?.length && !unclassified ? 'true' : undefined" @click="emit('all')">全部</button>
       <button type="button" class="topic-link" :class="{ active: unclassified }" :aria-current="unclassified ? 'true' : undefined" @click="emit('unclassified')">未分類</button>
     </div>
-    <p v-if="loading" class="directory-message" role="status">正在載入主題…</p>
-    <div v-else-if="error" class="directory-message" role="alert">無法載入主題。<el-button link type="primary" @click="emit('retry')">重試</el-button></div>
+    <p v-if="loading" class="directory-message" role="status">正在載入探索主題…</p>
+    <div v-else-if="error" class="directory-message" role="alert">無法載入探索主題。<el-button link type="primary" @click="emit('retry')">重試</el-button></div>
     <template v-else>
-      <section v-if="pinned.length" class="directory-group" aria-label="釘選主題">
-        <h4>釘選主題</h4>
-        <button v-for="topic in pinned" :key="topic.id" type="button" class="topic-link" :class="{ active: isSelected(topic.id) }" :aria-current="isSelected(topic.id) ? 'true' : undefined" @click="emit('select', topic.id)">{{ topic.name }}</button>
+      <section v-if="pinned.length" class="directory-group" aria-label="釘選探索主題">
+        <h4>釘選探索主題</h4>
+        <button v-for="topic in pinned" :key="topic.id" type="button" class="topic-link" :class="{ active: isSelected(topic.id) }" :aria-current="isSelected(topic.id) ? 'true' : undefined" @click="emit('select', topic.id)"><span>{{ topic.name }}</span><RecordCount v-if="topic.recordCount != null && topic.recordCount > 0" :count="topic.recordCount" :aria-label="`${topic.recordCount} 筆探索紀錄`" /></button>
       </section>
-      <section v-if="others.length" class="directory-group directory-other" aria-label="其他主題">
-        <h4>其他主題</h4>
-        <div class="directory-scroll" tabindex="0" aria-label="其他主題清單">
-          <button v-for="topic in others" :key="topic.id" type="button" class="topic-link" :class="{ active: isSelected(topic.id) }" :aria-current="isSelected(topic.id) ? 'true' : undefined" @click="emit('select', topic.id)">{{ topic.name }}</button>
+      <section v-if="others.length" class="directory-group directory-other" aria-label="其他探索主題">
+        <h4>其他探索主題</h4>
+        <div class="directory-scroll" tabindex="0" aria-label="其他探索主題清單">
+          <button v-for="topic in others" :key="topic.id" type="button" class="topic-link" :class="{ active: isSelected(topic.id) }" :aria-current="isSelected(topic.id) ? 'true' : undefined" @click="emit('select', topic.id)"><span>{{ topic.name }}</span><RecordCount v-if="topic.recordCount != null && topic.recordCount > 0" :count="topic.recordCount" :aria-label="`${topic.recordCount} 筆探索紀錄`" /></button>
         </div>
       </section>
-      <p v-if="!matchingTopics.length" class="directory-message">{{ search.trim() ? '沒有符合名稱的主題。' : '尚未建立主題。' }}</p>
+      <p v-if="!matchingTopics.length" class="directory-message">{{ search.trim() ? '沒有符合名稱的探索主題。' : '尚未建立探索主題。' }}</p>
     </template>
   </nav>
 </template>
@@ -64,6 +65,9 @@ const isSelected = (id: number) => props.selectedIds?.length === 1 && props.sele
 .directory-other h4 { flex-shrink: 0; }
 .directory-other:not(:first-child) { margin-top: var(--space-sm); }
 .topic-link { position: relative; box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid transparent; border-radius: var(--radius-sm); padding: var(--space-xs) var(--space-sm); background: transparent; color: var(--el-text-color-regular); font: inherit; font-size: var(--type-ui-label); line-height: var(--leading-ui); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.topic-link { display: flex; align-items: center; gap: var(--space-xs); }
+.topic-link > span:first-child { min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.topic-link :deep(.record-count) { margin-left: auto; }
 .topic-link:hover { color: var(--el-color-primary); background: var(--el-fill-color-light); }
 .topic-link.active { border-color: var(--el-color-primary-light-7); background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-weight: var(--weight-semibold); }
 .topic-link:focus-visible { outline: 2px solid var(--el-color-primary); outline-offset: -2px; }

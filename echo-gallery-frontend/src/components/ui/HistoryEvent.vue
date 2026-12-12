@@ -51,8 +51,8 @@ const emit = defineEmits<{ command: ['edit' | 'delete' | 'use-work' | 'use-threa
 .timeline-marker::after { position: absolute; top: 6px; left: 5px; width: 7px; height: 7px; border: 2px solid var(--el-bg-color); border-radius: 50%; background: var(--experiment-accent, var(--el-color-primary)); box-shadow: 0 0 0 1px var(--el-color-primary-light-5); content: ''; }
 .history-event:last-child .timeline-marker::before { bottom: auto; height: 8px; }
 .record-header, .record-time { display: flex; align-items: center; }
-.record-header { justify-content: space-between; gap: var(--space-md); }
-.record-time { flex-wrap: wrap; gap: var(--space-xs); }
+.record-header { justify-content: space-between; gap: var(--space-md); min-width: 0; }
+.record-time { flex-wrap: wrap; gap: var(--space-xs); min-width: 0; overflow-wrap: anywhere; }
 .record-time time { color: var(--el-text-color-placeholder); font-size: var(--type-meta); }
 .latest-label { padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-sm); background: var(--el-color-primary-light-9); color: var(--el-color-primary); font-size: var(--type-meta); font-weight: var(--weight-semibold); }
 .more-button { padding: var(--space-2xs); border: 0; background: transparent; color: var(--el-text-color-secondary); cursor: pointer; }

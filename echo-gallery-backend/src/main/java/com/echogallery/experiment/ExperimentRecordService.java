@@ -27,20 +27,31 @@ public class ExperimentRecordService {
     private final ExperimentRecordTopicRepository recordTopics;
     private final ExperimentTopicRepository topics;
     private final ExperimentTaskService experimentTasks;
+    private final ExperimentTemplateService experimentTemplates;
     private final ExperimentRecordReferenceService referenceService;
     private final com.echogallery.work.WorkSourceRepository workSources;
     private final com.echogallery.goal.GoalActivityRecorder goalActivity;
 
     @Transactional(readOnly = true)
     public PageResponse<ExperimentRecordResponse> list(Long experimentId, int requestedPage, int requestedSize) {
-        return list(experimentId, "", null, null, null, null, null, java.util.List.of(), "ANY", null, requestedPage, requestedSize, "recordedOn,DESC");
+        return list(experimentId, "", null, null, null, null, null, java.util.List.of(), "ANY", null, null, null, null, requestedPage, requestedSize, "recordedOn,DESC");
     }
 
     @Transactional(readOnly = true)
     public PageResponse<ExperimentRecordResponse> list(Long experimentId, String keyword, Boolean understandingNode,
             Boolean methodCandidate, ExperimentRecordDraft.Highlight highlight, java.time.LocalDate dateFrom,
             java.time.LocalDate dateTo, java.util.List<Long> requestedTopicIds, String requestedTopicMatch,
-            Boolean unclassified, int requestedPage, int requestedSize, String sort) {
+            Boolean unclassified, Long linkedTaskCardId, Boolean unlinkedTask, Long linkedTemplateId, int requestedPage, int requestedSize, String sort) {
+        if (linkedTaskCardId != null && Boolean.TRUE.equals(unlinkedTask)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "研究問題與未關聯研究問題不可同時使用");
+        }
+        if (linkedTaskCardId != null) {
+            experimentTasks.resolveRecordSource(linkedTaskCardId, experimentId, owner());
+        }
+        if (linkedTemplateId != null) {
+            var template = experimentTemplates.get(linkedTemplateId);
+            if (!template.experimentId().equals(experimentId)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "試法不屬於目前研究領域");
+        }
         if (dateFrom != null && dateTo != null && dateFrom.isAfter(dateTo)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "起始日期不可晚於結束日期");
         }
@@ -55,7 +66,7 @@ public class ExperimentRecordService {
         String topicMatch = "ALL".equalsIgnoreCase(requestedTopicMatch) ? "ALL" : "ANY";
         var filters = ExperimentRecordSpecifications.search(experimentId, owner(),
                 keyword == null ? "" : keyword.trim(), understandingNode, methodCandidate, highlight, dateFrom,
-                dateTo, topicIds, topicMatch, unclassified);
+                dateTo, topicIds, topicMatch, unclassified, linkedTaskCardId, unlinkedTask, linkedTemplateId);
         var result = records.findAll(filters,
                 PageRequest.of(page, size, org.springframework.data.domain.Sort.by(
                         new org.springframework.data.domain.Sort.Order(direction, field),
@@ -92,6 +103,7 @@ public class ExperimentRecordService {
 
     @Transactional
     public ExperimentRecordResponse create(Long experimentId, ExperimentRecordRequest request) {
+        if (Boolean.TRUE.equals(request.clearLinkedTemplate()) && request.linkedTemplateId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不可同時指定及清除試法");
         var draft = request.draft();
         if (request.requestId() == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "新增探索紀錄需要 requestId");
@@ -106,6 +118,7 @@ public class ExperimentRecordService {
             return responseWithTopics(existing.get());
         }
         var created = new ExperimentRecord(experiment, request.requestId(), hash, draft);
+        if (request.linkedTemplateId() != null) created.setLinkedTemplate(experimentTemplates.resolveForRecord(request.linkedTemplateId(), experimentId, null));
         if (request.linkedTaskCardId() != null) {
             created.setLinkedTaskCard(experimentTasks.resolveRecordSource(
                     request.linkedTaskCardId(), experimentId, owner()));
@@ -126,6 +139,9 @@ public class ExperimentRecordService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆紀錄已有較新內容，請保留草稿後重新載入");
         }
         record.apply(request.draft());
+        if (Boolean.TRUE.equals(request.clearLinkedTemplate()) && request.linkedTemplateId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不可同時指定及清除試法");
+        if (Boolean.TRUE.equals(request.clearLinkedTemplate())) record.setLinkedTemplate(null);
+        else if (request.linkedTemplateId() != null) record.setLinkedTemplate(experimentTemplates.resolveForRecord(request.linkedTemplateId(), experimentId, record.getLinkedTemplate() == null ? null : record.getLinkedTemplate().getId()));
         record.setLinkedTaskCard(request.linkedTaskCardId() == null ? null
                 : experimentTasks.resolveRecordSource(request.linkedTaskCardId(), experimentId, owner()));
         var selectedTopics = request.topicIds() == null
@@ -201,6 +217,7 @@ public class ExperimentRecordService {
                     String.valueOf(request.topicIds() == null
                             ? java.util.List.of()
                             : request.topicIds().stream().filter(java.util.Objects::nonNull).distinct().sorted().toList()));
+            if (request.linkedTemplateId() != null) value += "\u0000template:" + request.linkedTemplateId();
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (java.security.NoSuchAlgorithmException exception) {
             throw new IllegalStateException(exception);

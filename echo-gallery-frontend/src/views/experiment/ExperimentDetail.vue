@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import GoalBadge from '../../components/goal/GoalBadge.vue'
 import WorkResume from '../../components/work/WorkResume.vue'
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -17,6 +17,7 @@ import { formatDate } from '../../utils/formatDate'
 import { experimentApi } from '../../utils/api/experimentApi'
 import { experimentThemeOptions, getExperimentThemeStyle } from '../../utils/experimentTheme'
 import ExperimentTaskCollection from '../../components/experiment/ExperimentTaskCollection.vue'
+import ExperimentTemplateList from './ExperimentTemplateList.vue'
 
 defineProps<{ id?: string }>()
 
@@ -24,6 +25,22 @@ const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
 const experimentId = computed(() => Number(route.params.id))
+const initialTaskId = computed(() => { const id = Number(route.query.researchQuestion); return Number.isSafeInteger(id) && id > 0 ? id : undefined })
+const initialTemplateId = computed(() => { const id = Number(route.query.template); return Number.isSafeInteger(id) && id > 0 ? id : undefined })
+const templateRequest = computed(() => String(route.query.templateRequest ?? ''))
+const clearTaskContext = () => {
+  if (route.query.researchQuestion == null) return
+  const query = { ...route.query }
+  delete query.researchQuestion
+  void router.replace({ query, hash: route.hash })
+}
+const clearTemplateContext = () => {
+  if (route.query.template == null) return
+  const query = { ...route.query }
+  delete query.template
+  delete query.templateRequest
+  void router.replace({ query, hash: route.hash })
+}
 const hasValidExperimentId = computed(() => Number.isSafeInteger(experimentId.value) && experimentId.value > 0)
 const editVisible = ref(false)
 const editForm = reactive<ExperimentRequest>({ title: '', startingPoint: '', desiredOutcome: '', hypothesis: '', conclusion: '', description: '', themeColor: 'LEAF' })
@@ -32,6 +49,11 @@ const experimentQuery = useQuery({
   queryFn: () => experimentApi.getExperiment(experimentId.value),
   enabled: hasValidExperimentId,
 })
+watch([() => route.hash, () => experimentQuery.data.value?.id], async ([hash, id]) => {
+  if (hash !== '#method-templates' || !id) return
+  await nextTick()
+  document.getElementById('method-templates')?.scrollIntoView?.({ block: 'start' })
+}, { immediate: true })
 
 const invalidateExperiment = async () => {
   await Promise.all([
@@ -47,18 +69,18 @@ const editMutation = useMutation({
   onSuccess: async () => {
     await invalidateExperiment()
     editVisible.value = false
-    ElMessage.success('實驗主題已更新')
+    ElMessage.success('研究領域已更新')
   },
-  onError: () => ElMessage.error('更新實驗主題失敗')
+  onError: () => ElMessage.error('更新研究領域失敗')
 })
 
 const archiveMutation = useMutation({
   mutationFn: (archived: boolean) => experimentApi.setExperimentArchived(experimentId.value, archived),
   onSuccess: async (experiment) => {
     await invalidateExperiment()
-    ElMessage.success(experiment.isArchived ? '實驗主題已封存' : '實驗主題已恢復')
+    ElMessage.success(experiment.isArchived ? '研究領域已封存' : '研究領域已恢復')
   },
-  onError: () => ElMessage.error('更新實驗主題狀態失敗')
+  onError: () => ElMessage.error('更新研究領域狀態失敗')
 })
 
 const deleteMutation = useMutation({
@@ -69,10 +91,10 @@ const deleteMutation = useMutation({
       queryClient.invalidateQueries({ queryKey: ['treasures'] }),
       queryClient.invalidateQueries({ queryKey: ['overview'] })
     ])
-    ElMessage.success('實驗主題已永久刪除；原始卡片仍保留')
+    ElMessage.success('研究領域已永久刪除；原始卡片仍保留')
     router.replace('/experiments')
   },
-  onError: () => ElMessage.error('刪除實驗主題失敗，請稍後再試')
+  onError: () => ElMessage.error('刪除研究領域失敗，請稍後再試')
 })
 
 const goBack = () => window.history.state?.back ? router.back() : router.push('/experiments')
@@ -83,7 +105,7 @@ const confirmDeleteExperiment = async () => {
   try {
     await ElMessageBox.confirm(
       `「${experiment.title}」的探索線、行動、發現、原始探索紀錄與成果關聯都會永久刪除；卡片與作品本身會保留。`,
-      '永久刪除實驗主題',
+      '永久刪除研究領域',
       { confirmButtonText: '永久刪除', cancelButtonText: '取消', type: 'warning' }
     )
     deleteMutation.mutate()
@@ -132,13 +154,13 @@ const submitEdit = () => {
           <template #dropdown>
             <el-dropdown-menu>
               <el-dropdown-item :command="experimentQuery.data.value.isArchived ? 'restore' : 'archive'">
-                {{ experimentQuery.data.value.isArchived ? '恢復實驗主題' : '封存實驗主題' }}
+                {{ experimentQuery.data.value.isArchived ? '恢復研究領域' : '封存研究領域' }}
               </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
         <div class="detail-edit-actions">
-          <el-button type="primary" plain :icon="Edit" @click="openEdit">編輯實驗主題</el-button>
+          <el-button type="primary" plain :icon="Edit" @click="openEdit">編輯研究領域</el-button>
           <el-button type="danger" plain :icon="Delete" :loading="deleteMutation.isPending.value" @click="confirmDeleteExperiment">永久刪除</el-button>
         </div>
       </div>
@@ -146,19 +168,19 @@ const submitEdit = () => {
     </template>
 
     <div v-if="!hasValidExperimentId" class="state-surface">
-      <el-result icon="error" title="無效的實驗主題連結" sub-title="請返回實驗場後重新開啟實驗主題。">
+      <el-result icon="error" title="無效的研究領域連結" sub-title="請返回實驗場後重新開啟研究領域。">
         <template #extra><el-button type="primary" @click="router.push('/experiments')">返回列表</el-button></template>
       </el-result>
     </div>
     <div v-else-if="experimentQuery.isLoading.value" class="state-surface"><el-skeleton :rows="8" animated /></div>
     <div v-else-if="experimentQuery.isError.value" class="state-surface">
-      <el-result icon="error" title="無法載入實驗主題" sub-title="實驗主題可能不存在，或目前無法連線。">
+      <el-result icon="error" title="無法載入研究領域" sub-title="研究領域可能不存在，或目前無法連線。">
         <template #extra><el-button @click="goBack">返回列表</el-button><el-button type="primary" @click="experimentQuery.refetch()">重新載入</el-button></template>
       </el-result>
     </div>
 
     <main v-else-if="experimentQuery.data.value" class="experiment-detail-content" :style="getExperimentThemeStyle(experimentQuery.data.value.themeColor)">
-      <DetailHeading eyebrow="實驗主題" :title="experimentQuery.data.value.title">
+      <DetailHeading eyebrow="研究領域" :title="experimentQuery.data.value.title">
         <template #eyebrow><GoalBadge kind="EXPERIMENT" :id="Number(route.params.id)" /></template>
       </DetailHeading>
 
@@ -178,7 +200,9 @@ const submitEdit = () => {
 
       <ExperimentTaskCollection :experiment="experimentQuery.data.value" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
 
-      <ExperimentRecordWorkspace :experiment-id="experimentId" :desired-outcome="experimentQuery.data.value.desiredOutcome" />
+      <ExperimentRecordWorkspace id="exploration-records" :experiment-id="experimentId" :initial-task-id="initialTaskId" :initial-template-id="initialTemplateId" :template-request="templateRequest" :desired-outcome="experimentQuery.data.value.desiredOutcome" @clear-task-context="clearTaskContext" @clear-template-context="clearTemplateContext" />
+
+      <ExperimentTemplateList section-id="method-templates" embedded :experiment-id="experimentId" />
 
       <section v-if="experimentQuery.data.value && false" class="experiment-inquiry" aria-labelledby="experiment-inquiry-title">
         <header class="section-heading">
@@ -199,7 +223,7 @@ const submitEdit = () => {
 
       <WorkResume :experiment-id="experimentId" compact />
 
-      <section class="experiment-supporting" aria-label="實驗主題補充資訊">
+      <section class="experiment-supporting" aria-label="研究領域補充資訊">
         <details>
           <summary>主題說明</summary>
           <div class="supporting-content">
@@ -219,9 +243,9 @@ const submitEdit = () => {
     </main>
   </DetailShell>
 
-  <AppDialog :busy="editMutation.isPending.value" :draft="editForm" v-model="editVisible" title="編輯實驗主題" width="min(680px, calc(100vw - 32px))" scroll-body>
+  <AppDialog :busy="editMutation.isPending.value" :draft="editForm" v-model="editVisible" title="編輯研究領域" width="min(680px, calc(100vw - 32px))" scroll-body>
     <el-form label-position="top" @submit.prevent="submitEdit">
-      <el-form-item label="實驗主題名稱" required>
+      <el-form-item label="研究領域名稱" required>
         <el-input v-model="editForm.title" maxlength="255" />
         <p class="field-counter">總字數：{{ getTextLength(editForm.title) }} / 255</p>
       </el-form-item>

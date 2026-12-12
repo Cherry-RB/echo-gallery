@@ -19,6 +19,7 @@ import com.echogallery.cardtheme.CardThemeBoard;
 import com.echogallery.cardtheme.CardThemeBoardRepository;
 import com.echogallery.cardtheme.CardThemeBoardTagMode;
 import com.echogallery.experiment.ExperimentRecordRepository;
+import com.echogallery.experiment.ExperimentTemplateRepository;
 import com.echogallery.experiment.ExperimentTaskRepository;
 import com.echogallery.experiment.ExperimentTopicRepository;
 import com.echogallery.experiment.NourishmentFeelingRepository;
@@ -44,9 +45,32 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     @Autowired CreativeWorkRepository works;
     @Autowired WorkSourceRepository workSources;
     @Autowired ExperimentRecordRepository records;
+    @Autowired ExperimentTemplateRepository templates;
     @Autowired ExperimentTopicRepository topics;
     @Autowired ExperimentTaskRepository experimentTasks;
     @Autowired NourishmentFeelingRepository nourishmentFeelings;
+
+    @Test
+    void resetClearsTemplateAndItsLinkedRecord() throws Exception {
+        DemoSession session = start("writing");
+        long experimentId = createExperiment(session.token(), "模板清理測試");
+        var created = mvc.perform(post("/api/experiment-templates").header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"method\":\"散步五分鐘\",\"preset\":{\"topicIds\":[],\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"references\":[]}}".formatted(experimentId)))
+                .andExpect(status().isCreated()).andReturn();
+        long templateId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
+        var record = mvc.perform(post("/api/experiments/{id}/records", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"content\":\"測試\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"%s\",\"linkedTemplateId\":%d}".formatted(UUID.randomUUID(), templateId)))
+                .andExpect(status().isOk()).andReturn();
+        long recordId = json.readTree(record.getResponse().getContentAsString()).get("id").asLong();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/experiment-templates/{id}", templateId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token())))
+                .andExpect(status().isOk());
+        reset(session.token());
+        assertThat(records.findById(recordId)).isEmpty();
+        assertThat(templates.findById(templateId)).isEmpty();
+    }
 
     @Test
     void createsIsolatedDemoLibrariesAndResetsTheirCatalog() throws Exception {

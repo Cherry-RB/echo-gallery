@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ArrowDown, Filter, Grid, Search, Tickets } from '@element-plus/icons-vue'
-import { computed, ref } from 'vue'
+import { ArrowDown, Filter, Grid, Search, Tickets, Plus } from '@element-plus/icons-vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import axios from 'axios'
@@ -19,14 +19,17 @@ import { experimentTaskApi } from '../../utils/api/experimentTaskApi'
 import { workApi } from '../../utils/api/workApi'
 import type { WorkUsage } from '../../types/work'
 
-const props = defineProps<{ experimentId: number; desiredOutcome?: string | null }>()
+const props = defineProps<{ experimentId: number; desiredOutcome?: string | null; initialTaskId?: number; initialTemplateId?: number; templateRequest?: string }>()
+const emit = defineEmits<{ clearTaskContext: []; clearTemplateContext: [] }>()
 const client = useQueryClient()
 const page = ref(0), keyword = ref(''), keywordDraft = ref(''), sort = ref('recordedOn,DESC')
 const editorVisible = ref(false), readerVisible = ref(false), topicManagerVisible = ref(false)
+const topicToEdit = ref<number | undefined>()
 const editing = ref<ExperimentRecordDto | null>(null), reading = ref<ExperimentRecordDto | null>(null)
-type RecordFilters = { understandingNode?: boolean; methodCandidate?: boolean; highlight?: ExperimentRecordHighlight; dateFrom?: string; dateTo?: string; topicIds?: number[]; topicMatch?: 'ANY' | 'ALL'; unclassified?: boolean }
+type RecordFilters = { understandingNode?: boolean; methodCandidate?: boolean; highlight?: ExperimentRecordHighlight; dateFrom?: string; dateTo?: string; topicIds?: number[]; topicMatch?: 'ANY' | 'ALL'; unclassified?: boolean; linkedTaskCardId?: number; unlinkedTask?: boolean; linkedTemplateId?: number }
 const appliedFilters = ref<RecordFilters>({})
 const pendingFilters = ref<RecordFilters>({})
+const cloneFilters = (filters: RecordFilters): RecordFilters => ({ ...filters, topicIds: filters.topicIds ? [...filters.topicIds] : undefined })
 const filtersOpen = ref(false)
 const workspaceElement = ref<HTMLElement | null>(null)
 const viewKey = `experiment-record-view:${props.experimentId}`
@@ -50,16 +53,48 @@ const usagesByRecord = computed<Record<number, WorkUsage[]>>(() => {
   }
   return grouped
 })
-const tasks = useQuery({ queryKey: computed(() => ['experiment-tasks', props.experimentId, 'all']), queryFn: () => experimentTaskApi.listByExperiment(props.experimentId, { status: 'ALL', size: 50 }) })
+const tasks = useQuery({ queryKey: computed(() => ['experiment-tasks', props.experimentId, 'all-options']), queryFn: async () => {
+  const first = await experimentTaskApi.listByExperiment(props.experimentId, { status: 'ALL', page: 0, size: 50 })
+  const pages = await Promise.all(Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, index) => experimentTaskApi.listByExperiment(props.experimentId, { status: 'ALL', page: index + 1, size: 50 })))
+  return [...first.content, ...pages.flatMap(result => result.content)]
+} })
+let appliedInitialTask: number | undefined
+watch([() => props.initialTaskId, () => tasks.data.value], ([id, options]) => {
+  if (!id) appliedInitialTask = undefined
+  if (id && id !== appliedInitialTask && options?.some(task => task.id === id)) {
+    appliedInitialTask = id
+    appliedFilters.value = { ...appliedFilters.value, linkedTaskCardId: id, unlinkedTask: undefined }
+    pendingFilters.value = { ...pendingFilters.value, linkedTaskCardId: id, unlinkedTask: undefined }
+    page.value = 0
+    void nextTick(() => workspaceElement.value?.scrollIntoView?.({ block: 'start' }))
+  }
+}, { immediate: true })
 const editingReferences = useQuery({ queryKey: computed(() => ['experiment-record-references', props.experimentId, editing.value?.id]), queryFn: () => experimentApi.getRecordReferences(props.experimentId, editing.value!.id), enabled: computed(() => editorVisible.value && editing.value != null) })
 const topics = useQuery<ExperimentTopicDto[]>({ queryKey: computed(() => ['experiment-topics', props.experimentId]), queryFn: () => experimentApi.getTopics(props.experimentId) })
+const contextTemplate = useQuery({ queryKey: computed(() => ['experiment-template', props.initialTemplateId]), queryFn: () => experimentApi.getTemplate(props.initialTemplateId!), enabled: computed(() => props.initialTemplateId != null) })
+let appliedInitialTemplate: string | undefined
+watch([() => props.initialTemplateId, () => props.templateRequest, () => contextTemplate.data.value], ([id, request, template]) => {
+  if (!id) appliedInitialTemplate = undefined
+  const key = `${id}:${request ?? ''}`
+  if (id && key !== appliedInitialTemplate && template?.id === id && template.experimentId === props.experimentId) {
+    appliedInitialTemplate = key
+    appliedFilters.value = { linkedTemplateId: id }
+    pendingFilters.value = cloneFilters(appliedFilters.value)
+    keyword.value = ''; keywordDraft.value = ''
+    page.value = 0
+    void nextTick(() => workspaceElement.value?.scrollIntoView?.({ block: 'start' }))
+  }
+}, { immediate: true })
 const activeTopicId = computed(() => appliedFilters.value.topicIds?.length === 1 ? appliedFilters.value.topicIds[0] : undefined)
+const activeTopic = computed(() => topics.data.value?.find(topic => topic.id === activeTopicId.value))
 const mobileTopicsVisible = ref(false)
-const activeTopicLabel = computed(() => appliedFilters.value.unclassified ? '未分類' : activeTopicId.value != null ? topics.data.value?.find(topic => topic.id === activeTopicId.value)?.name ?? '已選主題' : appliedFilters.value.topicIds?.length ? `${appliedFilters.value.topicIds.length} 個主題` : '全部')
+const activeTopicLabel = computed(() => appliedFilters.value.unclassified ? '未分類' : activeTopicId.value != null ? topics.data.value?.find(topic => topic.id === activeTopicId.value)?.name ?? '已選探索主題' : appliedFilters.value.topicIds?.length ? `${appliedFilters.value.topicIds.length} 個探索主題` : '全部')
 const filterSummary = computed(() => [
   appliedFilters.value.unclassified ? '未分類' : '',
-  ...(appliedFilters.value.topicIds ?? []).map(id => topics.data.value?.find(topic => topic.id === id)?.name ?? '已選主題'),
-  (appliedFilters.value.topicIds?.length ?? 0) > 1 ? appliedFilters.value.topicMatch === 'ALL' ? '符合全部主題' : '符合任一主題' : '',
+  appliedFilters.value.unlinkedTask ? '未關聯研究問題' : appliedFilters.value.linkedTaskCardId ? `研究問題：${tasks.data.value?.find(task => task.id === appliedFilters.value.linkedTaskCardId)?.title ?? '已選研究問題'}` : '',
+  appliedFilters.value.linkedTemplateId ? `試法：${contextTemplate.data.value?.method ?? '已選試法'}` : '',
+  ...(appliedFilters.value.topicIds ?? []).map(id => topics.data.value?.find(topic => topic.id === id)?.name ?? '已選探索主題'),
+  (appliedFilters.value.topicIds?.length ?? 0) > 1 ? appliedFilters.value.topicMatch === 'ALL' ? '符合全部探索主題' : '符合任一探索主題' : '',
   appliedFilters.value.understandingNode ? '理解節點' : '',
   appliedFilters.value.methodCandidate ? '方法備選' : '',
   appliedFilters.value.highlight === 'GAIN' ? '有所收穫' : appliedFilters.value.highlight === 'CHALLENGE_OVERCOME' ? '克服困難' : appliedFilters.value.highlight === 'PEAK_EXPERIENCE' ? '高峰體驗' : '',
@@ -67,6 +102,9 @@ const filterSummary = computed(() => [
 ].filter(Boolean))
 const invalidate = () => Promise.all([
   client.invalidateQueries({ queryKey: ['experiment-records', props.experimentId] }),
+  client.invalidateQueries({ queryKey: ['experiment-topics', props.experimentId] }),
+  client.invalidateQueries({ queryKey: ['experiment-templates'] }),
+  client.invalidateQueries({ queryKey: ['experiment-template'] }),
   client.invalidateQueries({ queryKey: ['experiment', props.experimentId] }),
   client.invalidateQueries({ queryKey: ['experiments'] }),
   client.invalidateQueries({ queryKey: ['overview'] }),
@@ -107,10 +145,9 @@ const openEdit = (record: ExperimentRecordDto) => {
 const openRead = (record: ExperimentRecordDto) => { reading.value = record; readerVisible.value = true }
 const editFromReader = () => { if (!reading.value) return; returnToReader.value = true; readerVisible.value = false; openEdit(reading.value) }
 const handleEditorVisibility = (visible: boolean) => { editorVisible.value = visible; if (!visible && returnToReader.value && reading.value) { readerVisible.value = true; returnToReader.value = false } }
-const cloneFilters = (filters: RecordFilters): RecordFilters => ({ ...filters, topicIds: filters.topicIds ? [...filters.topicIds] : undefined })
 const applyFilters = () => { appliedFilters.value = cloneFilters(pendingFilters.value); page.value = 0; filtersOpen.value = false }
 const clearPendingFilters = () => { pendingFilters.value = {} }
-const clearAppliedFilters = () => { pendingFilters.value = {}; appliedFilters.value = {}; page.value = 0; filtersOpen.value = false }
+const clearAppliedFilters = () => { pendingFilters.value = {}; appliedFilters.value = {}; page.value = 0; filtersOpen.value = false; emit('clearTaskContext'); emit('clearTemplateContext') }
 const handlePendingTopics = (topicIds: number[]) => {
   pendingFilters.value.unclassified = undefined
   if (topicIds.length > 1 && !pendingFilters.value.topicMatch) pendingFilters.value.topicMatch = 'ANY'
@@ -120,8 +157,9 @@ const prepareFilters = () => {
   pendingFilters.value = cloneFilters(appliedFilters.value)
 }
 const applyDirectoryFilter = (filters: RecordFilters) => {
-  appliedFilters.value = cloneFilters(filters)
-  pendingFilters.value = cloneFilters(filters)
+  const { topicIds: _ids, topicMatch: _match, unclassified: _unclassified, ...other } = appliedFilters.value
+  appliedFilters.value = cloneFilters({ ...other, ...filters })
+  pendingFilters.value = cloneFilters(appliedFilters.value)
   page.value = 0
   filtersOpen.value = false
   mobileTopicsVisible.value = false
@@ -129,7 +167,24 @@ const applyDirectoryFilter = (filters: RecordFilters) => {
 const selectTopic = (topicId: number) => applyDirectoryFilter({ topicIds: [topicId], topicMatch: 'ANY' })
 const selectUnclassified = () => applyDirectoryFilter({ unclassified: true })
 const selectAll = () => applyDirectoryFilter({})
-const manageTopics = () => { mobileTopicsVisible.value = false; topicManagerVisible.value = true }
+const taskFilter = computed({
+  get: () => appliedFilters.value.unlinkedTask ? 'unlinked' : appliedFilters.value.linkedTaskCardId ?? '',
+  set: (value: number | string) => {
+    emit('clearTaskContext')
+    appliedFilters.value = { ...appliedFilters.value, linkedTaskCardId: typeof value === 'number' ? value : undefined, unlinkedTask: value === 'unlinked' ? true : undefined }
+    pendingFilters.value = cloneFilters(appliedFilters.value)
+    page.value = 0
+  },
+})
+const quickFilter = computed(() => appliedFilters.value.methodCandidate && appliedFilters.value.understandingNode ? 'custom' : appliedFilters.value.methodCandidate ? 'method' : appliedFilters.value.understandingNode ? 'understanding' : 'all')
+const setQuickFilter = (value: string) => {
+  appliedFilters.value = { ...appliedFilters.value, methodCandidate: value === 'method' ? true : undefined, understandingNode: value === 'understanding' ? true : undefined }
+  pendingFilters.value = cloneFilters(appliedFilters.value)
+  page.value = 0
+}
+const manageTopics = () => { topicToEdit.value = undefined; mobileTopicsVisible.value = false; topicManagerVisible.value = true }
+const editActiveTopic = () => { topicToEdit.value = activeTopicId.value; topicManagerVisible.value = true }
+const jumpToTemplates = () => document.getElementById('method-templates')?.scrollIntoView({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
 const applyKeyword = () => { keyword.value = keywordDraft.value.trim(); page.value = 0 }
 const setView = (value: 'grid' | 'list') => { view.value = value; localStorage.setItem(viewKey, value) }
 const changePage = (value: number) => {
@@ -146,17 +201,34 @@ const remove = async (record: ExperimentRecordDto) => {
 <template>
   <section ref="workspaceElement" class="workspace" aria-label="探索紀錄">
     <SectionHeader title="探索紀錄" :count="query.data.value?.totalElements" description="從任何想法、經驗或做法開始記下來。">
-      <template #actions><el-button type="primary" @click="openCreate">新增探索紀錄</el-button></template>
+      <template #actions><a class="template-jump" href="#method-templates" @click.prevent="jumpToTemplates">前往試法模板</a><el-button type="primary" :icon="Plus" @click="openCreate">新增探索紀錄</el-button></template>
     </SectionHeader>
     <div class="record-workspace">
       <aside class="topic-sidebar">
         <ExperimentTopicDirectory :topics="topics.data.value ?? []" :selected-ids="appliedFilters.topicIds" :unclassified="appliedFilters.unclassified" :loading="topics.isPending.value" :error="topics.isError.value" @all="selectAll" @unclassified="selectUnclassified" @select="selectTopic" @manage="manageTopics" @retry="topics.refetch()" />
       </aside>
       <div class="record-results">
+        <el-alert v-if="initialTaskId && !tasks.isPending.value && !tasks.isError.value && !tasks.data.value?.some(task => task.id === initialTaskId)" type="warning" :closable="false" title="找不到指定的研究問題，請重新選擇。" />
+        <el-alert v-if="initialTemplateId && !contextTemplate.isPending.value && (contextTemplate.isError.value || contextTemplate.data.value?.experimentId !== experimentId)" type="warning" :closable="false" title="找不到此研究領域的指定試法，請重新選擇。" />
+        <div v-if="activeTopic" class="selected-topic">
+          <div><strong>{{ activeTopic.name }}</strong><p v-if="activeTopic.description">{{ activeTopic.description }}</p></div>
+          <el-button link type="primary" @click="editActiveTopic">編輯探索主題</el-button>
+        </div>
+        <div class="record-tools">
+          <el-button v-if="appliedFilters.linkedTemplateId" @click="appliedFilters.linkedTemplateId = undefined; pendingFilters.linkedTemplateId = undefined; emit('clearTemplateContext'); page = 0">清除試法篩選</el-button>
+          <el-select v-model="taskFilter" filterable aria-label="研究問題篩選" :loading="tasks.isPending.value" :disabled="tasks.isError.value">
+            <el-option label="全部研究問題" value="" /><el-option label="未關聯研究問題" value="unlinked" />
+            <el-option v-for="task in tasks.data.value ?? []" :key="task.id" :label="task.title" :value="task.id" />
+          </el-select>
+          <el-button v-if="tasks.isError.value" link type="primary" @click="tasks.refetch()">研究問題載入失敗，重試</el-button>
+          <el-radio-group :model-value="quickFilter" aria-label="紀錄類型" @update:model-value="setQuickFilter(String($event))">
+            <el-radio-button value="all">全部紀錄</el-radio-button><el-radio-button value="method">方法備選</el-radio-button><el-radio-button value="understanding">理解節點</el-radio-button><el-radio-button v-if="quickFilter === 'custom'" value="custom" disabled>自訂</el-radio-button>
+          </el-radio-group>
+        </div>
         <div class="record-tools">
           <div class="mobile-topic-picker">
             <el-popover v-model:visible="mobileTopicsVisible" placement="bottom-start" :width="280" trigger="click">
-              <template #reference><el-button class="mobile-topic-trigger">主題：<span>{{ activeTopicLabel }}</span><el-icon><ArrowDown /></el-icon></el-button></template>
+              <template #reference><el-button class="mobile-topic-trigger">探索主題：<span>{{ activeTopicLabel }}</span><el-icon><ArrowDown /></el-icon></el-button></template>
               <ExperimentTopicDirectory :topics="topics.data.value ?? []" :selected-ids="appliedFilters.topicIds" :unclassified="appliedFilters.unclassified" :loading="topics.isPending.value" :error="topics.isError.value" @all="selectAll" @unclassified="selectUnclassified" @select="selectTopic" @manage="manageTopics" @retry="topics.refetch()" />
             </el-popover>
           </div>
@@ -165,11 +237,11 @@ const remove = async (record: ExperimentRecordDto) => {
             <template #reference><el-button :icon="Filter" :type="filtersOpen ? 'primary' : 'default'" :aria-expanded="filtersOpen" aria-controls="experiment-record-filters">篩選</el-button></template>
             <section id="experiment-record-filters" class="filter-popover" aria-label="探索紀錄篩選條件">
               <div class="filter-field filter-topics">
-                <span class="filter-label">主題</span>
-                <el-select v-model="pendingFilters.topicIds" multiple filterable clearable collapse-tags :max-collapse-tags="3" :teleported="false" placeholder="選擇主題" @change="handlePendingTopics">
+                <span class="filter-label">探索主題</span>
+                <el-select v-model="pendingFilters.topicIds" multiple filterable clearable collapse-tags :max-collapse-tags="3" :teleported="false" placeholder="選擇探索主題" @change="handlePendingTopics">
                   <el-option v-for="topic in topics.data.value" :key="topic.id" :label="topic.name" :value="topic.id" />
                 </el-select>
-                <el-radio-group v-if="pendingFilters.topicIds?.length && pendingFilters.topicIds.length > 1" v-model="pendingFilters.topicMatch" size="small" aria-label="主題符合方式">
+                <el-radio-group v-if="pendingFilters.topicIds?.length && pendingFilters.topicIds.length > 1" v-model="pendingFilters.topicMatch" size="small" aria-label="探索主題符合方式">
                   <el-radio-button value="ANY">符合任一</el-radio-button>
                   <el-radio-button value="ALL">符合全部</el-radio-button>
                 </el-radio-group>
@@ -196,7 +268,7 @@ const remove = async (record: ExperimentRecordDto) => {
             <el-tooltip content="列表視圖" placement="top"><el-button :type="view === 'list' ? 'primary' : 'default'" :icon="Tickets" aria-label="列表視圖" :aria-pressed="view === 'list'" @click="setView('list')" /></el-tooltip>
           </el-button-group>
         </div>
-        <div v-if="keyword || filterSummary.length" class="filter-summary"><span v-if="keyword">搜尋：{{ keyword }}</span><span v-for="label in filterSummary" :key="label">{{ label }}</span><el-button text type="primary" @click="keyword = ''; keywordDraft = ''; clearAppliedFilters()">清除條件</el-button></div>
+        <div v-if="keyword || filterSummary.length" class="filter-summary" aria-label="目前篩選狀態"><span>目前條件：</span><span>{{ [keyword ? `搜尋：${keyword}` : '', ...filterSummary].filter(Boolean).join(' · ') }}</span><el-button text type="primary" @click="keyword = ''; keywordDraft = ''; clearAppliedFilters()">清除條件</el-button></div>
         <el-skeleton v-if="query.isLoading.value" :rows="5" animated />
         <el-result v-else-if="query.isError.value" icon="error" title="無法載入探索紀錄"><template #extra><el-button @click="query.refetch()">重新載入</el-button></template></el-result>
         <el-empty v-else-if="!query.data.value?.content.length" description="尚無符合條件的探索紀錄"><el-button type="primary" @click="openCreate">新增探索紀錄</el-button></el-empty>
@@ -206,17 +278,20 @@ const remove = async (record: ExperimentRecordDto) => {
     </div>
     <el-pagination v-if="(query.data.value?.totalElements ?? 0) > (query.data.value?.size ?? 20)" :current-page="displayPage" :page-size="query.data.value?.size ?? 20" :total="query.data.value?.totalElements ?? 0" layout="prev, pager, next" class="record-pagination" @update:current-page="changePage" />
   </section>
-  <ExperimentTopicManagerDialog v-model="topicManagerVisible" :experiment-id="experimentId" />
+  <ExperimentTopicManagerDialog v-model="topicManagerVisible" :experiment-id="experimentId" :edit-topic-id="topicToEdit" />
   <ExperimentRecordReader v-model="readerVisible" :record="reading" :experiment-id="experimentId" :direction="desiredOutcome" @edit="editFromReader" />
-  <ExperimentRecordEditor :model-value="editorVisible" :record="editing" :references="editingReferences.data.value" :references-loading="editing != null && editingReferences.isPending.value" :references-error="editing != null && editingReferences.isError.value" :task-options="(tasks.data.value?.content ?? []) as ExperimentTaskDto[]" :saving="save.isPending.value" :direction="desiredOutcome" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-references="editingReferences.refetch()" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
+  <ExperimentRecordEditor :model-value="editorVisible" :experiment-id="experimentId" :record="editing" :initial-method="appliedFilters.linkedTemplateId && contextTemplate.data.value?.id === appliedFilters.linkedTemplateId && !contextTemplate.data.value.archived ? contextTemplate.data.value : null" :initial-topic-ids="appliedFilters.topicIds" :initial-task-id="appliedFilters.linkedTaskCardId" :references="editingReferences.data.value" :references-loading="editing != null && editingReferences.isPending.value" :references-error="editing != null && editingReferences.isError.value" :task-options="(tasks.data.value ?? []) as ExperimentTaskDto[]" :saving="save.isPending.value" :direction="desiredOutcome" :topic-options="topics.data.value ?? []" :topics-loading="topics.isPending.value" :topics-error="topics.isError.value" @update:model-value="handleEditorVisibility" @retry-references="editingReferences.refetch()" @retry-topics="topics.refetch()" @save="save.mutate($event)" />
 </template>
 
 <style scoped>
 .workspace, .record-results { min-width: 0; }
 .record-results { container-type: inline-size; }
+.selected-topic { display: flex; justify-content: space-between; align-items: start; gap: var(--space-sm); margin-bottom: var(--space-md); }
+.selected-topic p { white-space: pre-wrap; overflow-wrap: anywhere; margin: var(--space-xs) 0 0; }
 .record-workspace { --topic-sticky-top: var(--space-md); display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; gap: var(--space-lg); margin-top: var(--space-lg); }
 .topic-sidebar { position: sticky; top: var(--topic-sticky-top); min-width: 0; padding: var(--space-md); border: 1px solid var(--el-border-color-light); border-radius: var(--radius-md); background: var(--el-bg-color); }
 .record-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); }
+.record-tools + .record-tools { margin-top: var(--space-sm); }
 .record-tools > :deep(.el-input) { flex: 1 1 260px; min-width: 0; max-width: 420px; }
 .record-tools > :deep(.el-select) { width: 180px; }
 .filter-popover { display: grid; gap: var(--space-md); }
@@ -229,8 +304,9 @@ const remove = async (record: ExperimentRecordDto) => {
 .filter-dates .filter-inline > span { display: none; }
 .filter-dates .filter-inline :deep(.el-date-editor) { width: 100%; }
 .filter-actions { display: flex; justify-content: flex-end; gap: var(--space-xs); padding-top: var(--space-sm); border-top: 1px solid var(--el-border-color-lighter); }
-.filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-sm); color: var(--el-text-color-secondary); font-size: var(--type-meta); }
-.filter-summary span { max-width: 100%; padding: var(--space-2xs) var(--space-xs); border-radius: var(--radius-sm); background: var(--el-fill-color-light); overflow-wrap: anywhere; }
+.filter-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-xs); margin-top: var(--space-md); color: var(--el-text-color-secondary); font-size: var(--type-caption); overflow-wrap:anywhere; }
+.template-jump { color:var(--el-color-primary); font-size:var(--type-secondary); text-decoration:none; }
+.template-jump:hover { text-decoration:underline; }
 .record-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-md); margin-top: var(--space-md); }
 .record-pagination { display: flex; justify-content: flex-end; margin-top: var(--space-lg); }
 .mobile-topic-picker { display: none; min-width: 0; }

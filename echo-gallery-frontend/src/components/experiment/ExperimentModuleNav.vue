@@ -1,7 +1,8 @@
 <template>
   <nav class="experiment-module-nav" aria-label="實驗場功能">
+    <RouterLink to="/experiments/templates" active-class="active">試法模板</RouterLink>
     <RouterLink to="/experiments/tasks" active-class="active">研究問題</RouterLink>
-    <RouterLink to="/experiments" active-class="active" exact-active-class="active">實驗主題</RouterLink>
+    <RouterLink to="/experiments" active-class="active" exact-active-class="active">研究領域</RouterLink>
   </nav>
 </template>
 

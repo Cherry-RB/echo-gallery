@@ -1,6 +1,8 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import ElementPlus, { ElSelect } from 'element-plus'
-import { afterEach, describe, expect, it } from 'vitest'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { experimentApi } from '../../utils/api/experimentApi'
 import Card from './ExperimentRecordCard.vue'
 import Reader from './ExperimentRecordReader.vue'
 import Editor from './ExperimentRecordEditor.vue'
@@ -20,9 +22,79 @@ const dialogStub = {
   name: 'AppDialog', props: ['modelValue', 'title', 'draft', 'draftReady', 'busy', 'scrollBody'], emits: ['opened', 'update:modelValue'],
   template: '<section v-if="modelValue"><header><slot name="header"><h2>{{ title }}</h2></slot></header><slot /><footer><slot name="footer" :request-close="() => $emit(\'update:modelValue\', false)" /></footer></section>',
 }
-const global = { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, CardPickerDialog: true, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }
+const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+const global = { plugins: [ElementPlus, [VueQueryPlugin, { queryClient }] as [typeof VueQueryPlugin, { queryClient: QueryClient }]], stubs: { AppDialog: dialogStub, CardPickerDialog: true, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } }
 
 describe('探索紀錄的閱讀與輸入', () => {
+  it('可在紀錄草稿中新增試法並選用，既有內容仍保留', async () => {
+    const listSpy = vi.spyOn(experimentApi, 'getTemplates').mockResolvedValue({ content: [], totalPages: 0 } as never)
+    const createSpy = vi.spyOn(experimentApi, 'createTemplate').mockResolvedValue({ id: 24, experimentId: 123, method: '先散步五分鐘' } as never)
+    const wrapper = mount(Editor, { props: { modelValue: true, experimentId: 123 }, global })
+    wrappers.push(wrapper)
+    expect(wrapper.get('.method-field-label .create-method-trigger').text()).toBe('＋新增試法')
+    await wrapper.get('textarea[aria-label="紀錄內容"]').setValue('今天有出門')
+    await wrapper.findAll('button').find(button => button.text().includes('新增試法'))!.trigger('click')
+    await wrapper.get('textarea[placeholder="例如：每次出門先散步五分鐘"]').setValue('先散步五分鐘')
+    await wrapper.findAll('button').find(button => button.text() === '新增並選用')!.trigger('click')
+    await flushPromises()
+    expect(createSpy).toHaveBeenCalledWith(expect.objectContaining({ experimentId: 123, method: '先散步五分鐘' }))
+    expect(wrapper.getComponent(AppDialog).props('draft')).toMatchObject({ linkedTemplateId: 24, content: '今天有出門' })
+    expect(wrapper.findAllComponents({ name: 'ElOption' }).some(option => option.props('label') === '先散步五分鐘')).toBe(true)
+    expect(wrapper.emitted('save')).toBeUndefined()
+    listSpy.mockRestore(); createSpy.mockRestore(); queryClient.clear()
+  })
+  it('工作區試法脈絡只帶入試法，不帶入模板其他預設', async () => {
+    const wrapper = mount(Editor, { props: { modelValue: true, initialMethod: { id: 9, method: '散步', archived: false }, initialTaskId: 3 }, global })
+    wrappers.push(wrapper)
+    const draft = wrapper.getComponent(AppDialog).props('draft') as { linkedTemplateId: number; linkedTaskCardId: number; content: string }
+    expect(draft.linkedTemplateId).toBe(9)
+    expect(draft.linkedTaskCardId).toBe(3)
+    expect(draft.content).toBe('')
+  })
+  it('編輯沒有試法的既有紀錄時，不套用目前試法篩選', () => {
+    const wrapper = mount(Editor, { props: { modelValue: true, record, references: [], initialMethod: { id: 9, method: '散步', archived: false } }, global })
+    wrappers.push(wrapper)
+    expect((wrapper.getComponent(AppDialog).props('draft') as { linkedTemplateId: number | null }).linkedTemplateId).toBeNull()
+  })
+  it('可改選試法而不覆寫紀錄內容，清除原關聯時明確送出解除', async () => {
+    const longMethod = '試法'.repeat(500)
+    const spy = vi.spyOn(experimentApi, 'getTemplates').mockResolvedValue({ content: [{ id: 8, method: longMethod }], totalPages: 1 } as never)
+    const oldRecord = { ...record, linkedTemplate: { id: 7, method: '封存試法', archived: true } }
+    const wrapper = mount(Editor, { props: { modelValue: true, experimentId: 123, record: oldRecord, references: [] }, global })
+    wrappers.push(wrapper)
+    await flushPromises()
+    const draft = wrapper.getComponent(AppDialog).props('draft') as { linkedTemplateId: number | null; content: string }
+    expect(draft.linkedTemplateId).toBe(7)
+    const select = wrapper.findAllComponents(ElSelect).find(item => item.props('modelValue') === 7)!
+    expect(select.exists()).toBe(true)
+    expect(select.props('fitInputWidth')).toBe(true)
+    expect(select.props('popperClass')).toBe('record-method-dropdown')
+    expect(select.findAllComponents({ name: 'ElOption' }).some(option => option.props('label') === longMethod)).toBe(true)
+    select.vm.$emit('update:modelValue', 8)
+    await flushPromises()
+    expect(draft.content).toBe(record.content)
+    await wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.trigger('click')
+    expect(wrapper.emitted('save')![0]![0]).toMatchObject({ linkedTemplateId: 8 })
+    select.vm.$emit('update:modelValue', null)
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.trigger('click')
+    expect(wrapper.emitted('save')![1]![0]).toMatchObject({ clearLinkedTemplate: true })
+    spy.mockRestore(); queryClient.clear()
+  })
+  it('新增時帶入探索脈絡，並可移除預填的研究問題', async () => {
+    const wrapper = mount(Editor, { props: { modelValue: true, initialTopicIds: [2], initialTaskId: 3 }, global })
+    wrappers.push(wrapper)
+    await flushPromises()
+    const draft = wrapper.getComponent(AppDialog).props('draft') as { topicIds: number[]; linkedTaskCardId: number | null }
+    expect(draft.topicIds).toEqual([2])
+    expect(draft.linkedTaskCardId).toBe(3)
+    expect(wrapper.findAll('.el-form-item').filter(item => item.text().includes('關聯研究問題'))).toHaveLength(1)
+    expect(wrapper.get('.record-advanced').text()).not.toContain('關聯研究問題')
+    draft.linkedTaskCardId = null
+    await wrapper.get('textarea[aria-label="紀錄內容"]').setValue('本次觀察')
+    await wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.trigger('click')
+    expect(wrapper.emitted('save')![0]![0]).toMatchObject({ topicIds: [2], linkedTaskCardId: null })
+  })
   it('長摘要交由 CSS 依行數收束，開啟閱讀仍傳回完整紀錄', async () => {
     const longRecord = { ...record, content: '練習🙂'.repeat(60) }
     const wrapper = mount(Card, { props: { record: longRecord }, global })
@@ -188,7 +260,7 @@ describe('探索紀錄的閱讀與輸入', () => {
     const wrapper = mount(Editor, { props: { modelValue: true, record: { ...record, topics: [topics[0]!] }, references: [], topicOptions: topics }, global })
     wrappers.push(wrapper)
     await flushPromises()
-    const topicSelect = wrapper.findAllComponents(ElSelect).find(item => item.props('placeholder') === '選擇主題')!
+    const topicSelect = wrapper.findAllComponents(ElSelect).find(item => item.props('placeholder') === '選擇探索主題')!
     expect(topicSelect.props('modelValue')).toEqual([1])
     topicSelect.vm.$emit('update:modelValue', [2])
     await wrapper.findAll('button').find(button => button.text() === '儲存紀錄')!.trigger('click')

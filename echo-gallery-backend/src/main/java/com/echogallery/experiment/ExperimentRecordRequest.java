@@ -19,7 +19,9 @@ public record ExperimentRecordRequest(
         Long linkedTaskCardId,
         @Size(max = 50) List<ExperimentRecordReferenceRequest> references,
         UUID requestId,
-        Long expectedVersion) {
+        Long expectedVersion,
+        Long linkedTemplateId,
+        Boolean clearLinkedTemplate) {
 
     ExperimentRecordDraft draft() {
         return new ExperimentRecordDraft(new ExperimentRecordText(title, content), recordedOn,

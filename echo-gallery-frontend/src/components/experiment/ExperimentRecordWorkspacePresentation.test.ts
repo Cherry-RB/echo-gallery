@@ -7,7 +7,7 @@ import Workspace from './ExperimentRecordWorkspace.vue'
 import type { ExperimentRecordDto } from '../../types/experiment'
 
 const api = vi.hoisted(() => ({
-  getRecords: vi.fn(), getTopics: vi.fn(), getRecordReferences: vi.fn(), createRecord: vi.fn(), updateRecord: vi.fn(),
+  getRecords: vi.fn(), getTopics: vi.fn(), getTemplate: vi.fn(), getRecordReferences: vi.fn(), createRecord: vi.fn(), updateRecord: vi.fn(),
 }))
 const taskApi = vi.hoisted(() => ({ listByExperiment: vi.fn() }))
 vi.mock('../../utils/api/experimentApi', () => ({ experimentApi: api }))
@@ -36,6 +36,26 @@ beforeEach(() => {
 afterEach(() => wrappers.splice(0).forEach(wrapper => wrapper.unmount()))
 
 describe('探索紀錄工作區', () => {
+  it('再次查看試法紀錄時清除舊條件並定位工作區', async () => {
+    api.getTemplate.mockResolvedValue({ id: 7, experimentId: 8, method: '散步', archived: false })
+    const scroll = vi.fn()
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = scroll
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = mount(Workspace, { props: { experimentId: 8, initialTemplateId: 7, templateRequest: 'first' }, global: { plugins: [ElementPlus, [VueQueryPlugin, { queryClient }]], stubs: { ExperimentRecordReader: true, ExperimentRecordEditor: true, ExperimentRecordCard: true, ExperimentTopicManagerDialog: true } } })
+    wrappers.push(wrapper)
+    await flushPromises()
+    await wrapper.get('input[placeholder="搜尋標題、內容或做法"]').setValue('心情')
+    await wrapper.get('input[placeholder="搜尋標題、內容或做法"]').trigger('keyup.enter')
+    await flushPromises()
+    await wrapper.setProps({ templateRequest: 'second' })
+    await flushPromises()
+    expect((wrapper.get('input[placeholder="搜尋標題、內容或做法"]').element as HTMLInputElement).value).toBe('')
+    expect(api.getRecords).toHaveBeenLastCalledWith(8, 0, 20, expect.objectContaining({ linkedTemplateId: 7, keyword: '' }))
+    expect(scroll).toHaveBeenCalled()
+    HTMLElement.prototype.scrollIntoView = original
+    queryClient.clear()
+  })
   it('閱讀彈窗只呈現資料，修改時統一導向編輯紀錄', async () => {
     const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
     wrappers.push(wrapper)

@@ -41,6 +41,38 @@ class ExperimentTaskIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
+    void filtersRecordsByResearchQuestionAndUnlinkedState() throws Exception {
+        String owner = register("task-record-filter-owner");
+        long experimentId = createExperiment(owner, "觀察運動");
+        long otherExperimentId = createExperiment(owner, "其他領域");
+        var taskResponse = mvc.perform(post("/api/experiment-tasks")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"experimentId\":%d,\"title\":\"如何喜歡運動\"}".formatted(experimentId)))
+                .andExpect(status().isCreated()).andReturn();
+        long taskId = json.readTree(taskResponse.getResponse().getContentAsString()).get("id").asLong();
+        for (boolean linked : new boolean[] { true, false }) {
+            String taskField = linked ? ",\"linkedTaskCardId\":" + taskId : "";
+            mvc.perform(post("/api/experiments/{id}/records", experimentId)
+                            .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"content\":\"紀錄\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\""
+                                    + UUID.randomUUID() + "\"" + taskField + "}"))
+                    .andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/experiments/{id}/records", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("linkedTaskCardId", String.valueOf(taskId)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/experiments/{id}/records", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("unlinkedTask", "true"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(get("/api/experiments/{id}/records", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("linkedTaskCardId", String.valueOf(taskId)).param("unlinkedTask", "true"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/experiments/{id}/records", otherExperimentId).header(HttpHeaders.AUTHORIZATION, bearer(owner))
+                        .param("linkedTaskCardId", String.valueOf(taskId)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void managesFeelingsAndKeepsArchivedFeelingUsableByExistingTask() throws Exception {
         String owner = register("feeling-owner");
         long feelingId = createFeeling(owner, "好奇", "LAKE");

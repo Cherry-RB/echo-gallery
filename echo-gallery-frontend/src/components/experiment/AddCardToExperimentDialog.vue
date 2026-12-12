@@ -61,15 +61,15 @@ const saveMutation = useMutation({
 
 <template>
   <AppDialog ref="shell" v-model="dialogVisible" :busy="saveMutation.isPending.value" :draft="[selectedExperimentId, title, content]" title="記到實驗" width="min(560px, calc(100vw - 32px))" scroll-body append-to-body destroy-on-close>
-    <p class="dialog-description app-dialog-intro">選擇實驗主題後，會建立一筆探索紀錄，並保留這張收藏卡片作為參考資料。卡片內容不會被修改。</p>
+    <p class="dialog-description app-dialog-intro">選擇研究領域後，會建立一筆探索紀錄，並保留這張收藏卡片作為參考資料。卡片內容不會被修改。</p>
     <el-form label-position="top" :disabled="saveMutation.isPending.value">
-      <el-form-item label="實驗主題" required>
+      <el-form-item label="研究領域" required>
         <el-select v-model="selectedExperimentId" class="full-select" filterable placeholder="選擇實驗場" :loading="experimentsQuery.isLoading.value">
           <el-option v-for="experiment in experiments" :key="experiment.id" :label="experiment.isArchived ? `${experiment.title}（已封存）` : experiment.title" :value="experiment.id" />
         </el-select>
         <el-button v-if="experimentsQuery.hasNextPage.value" text :loading="experimentsQuery.isFetchingNextPage.value" @click="experimentsQuery.fetchNextPage()">載入更多實驗場</el-button>
-        <p v-if="experimentsQuery.isError.value" class="field-hint">無法載入實驗主題。<el-button text @click="experimentsQuery.refetch()">重試</el-button></p>
-        <p v-else-if="!experimentsQuery.isPending.value && !experiments.length" class="field-hint">尚無實驗主題。<router-link to="/experiments">前往實驗場</router-link></p>
+        <p v-if="experimentsQuery.isError.value" class="field-hint">無法載入研究領域。<el-button text @click="experimentsQuery.refetch()">重試</el-button></p>
+        <p v-else-if="!experimentsQuery.isPending.value && !experiments.length" class="field-hint">尚無研究領域。<router-link to="/experiments">前往實驗場</router-link></p>
       </el-form-item>
       <el-form-item label="標題">
         <el-input v-model="title" maxlength="255" placeholder="例如：從這張卡片得到的線索" />

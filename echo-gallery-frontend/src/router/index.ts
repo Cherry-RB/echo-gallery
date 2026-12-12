@@ -142,6 +142,11 @@ const routes = [
       component: () => import('../views/experiment/ExperimentTaskBoard.vue')
     },
     {
+      path: 'experiments/templates',
+      name: 'ExperimentTemplates',
+      component: () => import('../views/experiment/ExperimentTemplateList.vue')
+    },
+    {
       path: 'experiments/:id',
       name: 'ExperimentDetail',
       meta: { layout: 'detail' },
@@ -187,7 +192,7 @@ const router = createRouter({
     history: createWebHistory(),
     routes,
     // 關鍵自動回滾機制：只要改這裡就好！
-    scrollBehavior(_to, _from, savedPosition) {
+    scrollBehavior(to, from, savedPosition) {
         if (savedPosition) {
           // 當使用者點擊「瀏覽器返回」或 router.back() 時，savedPosition 會自動帶出當年的坐標 { top: xxx, left: xxx }
           return new Promise((resolve) => {
@@ -197,6 +202,8 @@ const router = createRouter({
                 })
             })
         })
+        } else if (to.name === 'ExperimentDetail' && (to.hash === '#exploration-records' || to.hash === '#method-templates' || (to.path === from.path && to.query !== from.query))) {
+          return false
         } else {
           // 如果是從別的地方點選連結新進來的，就自動置頂
           return { top: 0 }

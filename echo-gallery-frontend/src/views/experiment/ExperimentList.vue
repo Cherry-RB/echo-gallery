@@ -47,10 +47,10 @@ const saveMutation = useMutation({
   onSuccess: async (experiment) => {
     await queryClient.invalidateQueries({ queryKey: ['experiments'] })
     dialogVisible.value = false
-    ElMessage.success('已建立實驗主題')
+    ElMessage.success('已建立研究領域')
     router.push(`/experiments/${experiment.id}`)
   },
-  onError: () => ElMessage.error('儲存實驗主題失敗，請稍後再試')
+  onError: () => ElMessage.error('儲存研究領域失敗，請稍後再試')
 })
 
 const openCreate = () => {
@@ -80,7 +80,7 @@ const saveQuickRecord = async (value: ExperimentRecordRequest) => {
   quickRecordSaving.value = true
   try {
     await experimentApi.createRecord(quickRecordExperimentId.value, { ...value, requestId: quickRecordAttempt.requestId })
-    await queryClient.invalidateQueries({ queryKey: ['experiments'] })
+    await Promise.all(['experiments', 'experiment-templates', 'experiment-template', 'experiment-records', 'overview'].map(key => queryClient.invalidateQueries({ queryKey: [key] })))
     quickRecordVisible.value = false
     quickRecordAttempt = null
     ElMessage.success('已新增探索紀錄')
@@ -111,20 +111,20 @@ const submit = () => {
     <PageHeader title="實驗場" description="每個尚未解答的問題，都值得一次嘗試。收集線索、留下發現，看看事情會如何發展。">
       <template #titleSuffix><ExperimentModuleNav /></template>
       <template #actions>
-        <el-button type="primary" :icon="Plus" @click="openCreate">建立實驗主題</el-button>
+        <el-button type="primary" :icon="Plus" @click="openCreate">建立研究領域</el-button>
       </template>
     </PageHeader>
 
     <div class="experiment-dashboard app-workspace">
       <div class="experiment-list-toolbar app-toolbar">
-        <el-radio-group :model-value="selectedScope" class="status-filter app-list-scope" aria-label="實驗主題範圍" @update:model-value="selectScope">
+        <el-radio-group :model-value="selectedScope" class="status-filter app-list-scope" aria-label="研究領域範圍" @update:model-value="selectScope">
           <el-radio-button value="ACTIVE">觀察中</el-radio-button>
           <el-radio-button value="ARCHIVED">已封存</el-radio-button>
           <el-radio-button value="ALL">全部</el-radio-button>
         </el-radio-group>
       </div>
 
-      <p class="experiment-results" aria-live="polite">{{ selectedScope === 'ARCHIVED' ? '已封存' : selectedScope === 'ALL' ? '全部實驗主題' : '觀察中' }}<template v-if="experimentsQuery.data.value"> · {{ experimentsQuery.data.value.totalElements }} 個實驗主題</template></p>
+      <p class="experiment-results" aria-live="polite">{{ selectedScope === 'ARCHIVED' ? '已封存' : selectedScope === 'ALL' ? '全部研究領域' : '觀察中' }}<template v-if="experimentsQuery.data.value"> · {{ experimentsQuery.data.value.totalElements }} 個研究領域</template></p>
       <div v-if="experimentsQuery.isLoading.value" class="experiment-list">
         <el-card v-for="index in 3" :key="index" shadow="never" class="experiment-list-card app-collection-card"><el-skeleton :rows="3" animated /></el-card>
       </div>
@@ -132,7 +132,7 @@ const submit = () => {
       <el-result
         v-else-if="experimentsQuery.isError.value"
         icon="error"
-        title="無法載入實驗主題"
+        title="無法載入研究領域"
         sub-title="請稍後重試。"
       >
         <template #extra><el-button type="primary" @click="experimentsQuery.refetch()">重新載入</el-button></template>
@@ -140,10 +140,10 @@ const submit = () => {
 
       <AppEmptyState
         v-else-if="experiments.length === 0"
-        :description="selectedScope === 'ARCHIVED' ? '目前沒有已封存的實驗主題' : selectedScope === 'ALL' ? '目前沒有實驗主題。' : '目前沒有未封存的實驗主題。可以從一個想弄懂的問題開始，留下一次嘗試。'"
+        :description="selectedScope === 'ARCHIVED' ? '目前沒有已封存的研究領域' : selectedScope === 'ALL' ? '目前沒有研究領域。' : '目前沒有未封存的研究領域。可以從一個想弄懂的問題開始，留下一次嘗試。'"
       >
         <el-button v-if="selectedScope === 'ACTIVE'" type="primary" :icon="Plus" @click="openCreate">
-          建立第一個實驗主題
+          建立第一個研究領域
         </el-button>
       </AppEmptyState>
 
@@ -156,7 +156,7 @@ const submit = () => {
           :style="getExperimentThemeStyle(experiment.themeColor)"
           role="link"
           tabindex="0"
-          :aria-label="`查看實驗主題：${experiment.title}`"
+          :aria-label="`查看研究領域：${experiment.title}`"
           @click="router.push(`/experiments/${experiment.id}`)"
           @keydown.enter.self="router.push(`/experiments/${experiment.id}`)"
           @keydown.space.self.prevent="router.push(`/experiments/${experiment.id}`)"
@@ -179,7 +179,7 @@ const submit = () => {
             <footer class="experiment-card-footer">
               <span>紀錄 {{ experiment.explorationRecordCount }}</span>
               <time :datetime="formatDate(experiment.updatedAt, 'YYYY-MM-DD')">{{ formatDate(experiment.updatedAt, 'YYYY-MM-DD') }}</time>
-              <el-button class="quick-record-trigger" text type="primary" @click.stop="openQuickRecord(experiment.id)">＋紀錄</el-button>
+              <el-button class="quick-record-trigger app-card-record-action" link type="primary" size="small" @click.stop="openQuickRecord(experiment.id)">＋紀錄</el-button>
             </footer>
           </div>
         </el-card>
@@ -199,14 +199,14 @@ const submit = () => {
 
   <AppDialog :busy="saveMutation.isPending.value" :draft="form"
     v-model="dialogVisible"
-    title="建立實驗主題"
+    title="建立研究領域"
     width="min(680px, calc(100vw - 32px))"
     scroll-body
     destroy-on-close
   >
     <p class="dialog-intro">先為想探索的方向取個名字；起點與想達成的改變之後再補也可以。</p>
     <el-form label-position="top" @submit.prevent="submit">
-      <el-form-item label="實驗主題名稱" required>
+      <el-form-item label="研究領域名稱" required>
         <el-input v-model="form.title" maxlength="255" placeholder="例如：尋找一種適合自己的學習方式" />
         <p class="field-counter">總字數：{{ getTextLength(form.title) }} / 255</p>
       </el-form-item>
@@ -232,13 +232,14 @@ const submit = () => {
     </el-form>
     <template #footer="{ requestClose }">
       <el-button :disabled="saveMutation.isPending.value" @click="requestClose">取消</el-button>
-      <el-button type="primary" :loading="saveMutation.isPending.value" :disabled="!form.title.trim()" @click="submit">建立實驗主題</el-button>
+      <el-button type="primary" :loading="saveMutation.isPending.value" :disabled="!form.title.trim()" @click="submit">建立研究領域</el-button>
     </template>
   </AppDialog>
 
   <ExperimentRecordEditor
     v-if="quickRecordExperimentId !== null"
     v-model="quickRecordVisible"
+    :experiment-id="quickRecordExperimentId"
     :saving="quickRecordSaving"
     @save="saveQuickRecord"
     @update:model-value="handleQuickRecordVisibility"
@@ -247,10 +248,10 @@ const submit = () => {
 
 <style scoped>
 .experiment-list-page { width: 100%; box-sizing: border-box; }
-.experiment-list-toolbar { display: flex; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); }
-.experiment-results { margin: 0 0 var(--space-md); color: var(--el-text-color-regular); font-size: var(--type-secondary); }
+.experiment-list-toolbar { display: flex; justify-content: space-between; gap: var(--space-sm); }
+.experiment-results { margin: var(--space-sm) 0; color: var(--el-text-color-secondary); font-size: var(--type-meta); }
 .experiment-dashboard { padding: var(--workspace-padding); }
-.experiment-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-md); }
+.experiment-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(240px, calc(25% - 12px))), 1fr)); align-items: start; gap: var(--space-md); }
 .experiment-list-card { box-shadow: none; cursor: pointer; }
 .experiment-list-card :deep(.el-card__body) { display: flex; height: 100%; box-sizing: border-box; padding: var(--space-md); }
 .experiment-card-content { display: flex; flex: 1; min-height: 0; flex-direction: column; gap: var(--space-sm); }
@@ -271,5 +272,5 @@ const submit = () => {
 .theme-option { display: inline-flex; align-items: center; gap: 7px; padding: 7px 10px; border: 1px solid var(--el-border-color); border-radius: 7px; background: var(--el-bg-color); color: var(--el-text-color-regular); font: inherit; cursor: pointer; }
 .theme-option > span { width: 14px; height: 14px; border-radius: 50%; background: var(--option-color); }
 .theme-option.active { border-color: color-mix(in srgb, var(--option-color) 40%, var(--el-bg-color)); background: color-mix(in srgb, var(--option-color) 26%, var(--el-bg-color)); color: var(--el-text-color-primary); }
-@media (max-width: 760px) { .experiment-dashboard { padding: var(--space-md); } .experiment-list-toolbar { width: 100%; } .experiment-card-content { min-height: 0; } .experiment-card-footer { flex-wrap: wrap; } .quick-record-trigger { margin-left: 0; } }
+@media (max-width: 760px) { .experiment-list-toolbar { width: 100%; } .experiment-list { grid-template-columns: minmax(0, 1fr); } .experiment-card-content { min-height: 0; } .experiment-card-footer { flex-wrap: wrap; } .quick-record-trigger { margin-left: 0; } }
 </style>

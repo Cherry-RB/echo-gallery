@@ -51,6 +51,10 @@ public class ExperimentRecord {
     @OnDelete(action = OnDeleteAction.SET_NULL)
     private ExperimentTaskCard linkedTaskCard;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "linked_template_id")
+    private ExperimentTemplate linkedTemplate;
+
     @Column(length = 255)
     private String title;
 
@@ -108,4 +112,5 @@ public class ExperimentRecord {
     public void setLinkedTaskCard(ExperimentTaskCard linkedTaskCard) {
         this.linkedTaskCard = linkedTaskCard;
     }
+    public void setLinkedTemplate(ExperimentTemplate template) { this.linkedTemplate = template; }
 }

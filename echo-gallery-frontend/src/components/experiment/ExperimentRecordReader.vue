@@ -57,6 +57,7 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
 <template>
   <AppDialog :model-value="modelValue" :title="record?.title || '探索紀錄'" class="record-dialog record-reader-dialog" width="min(680px, calc(100vw - 32px))" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <article v-if="record" class="record-reading">
+      <div v-if="record.linkedTemplate" class="source-task-context"><span>試法：</span><strong>{{ record.linkedTemplate.method }}</strong><span v-if="record.linkedTemplate.archived">（已封存）</span></div>
       <div v-if="record.linkedTaskCard" class="source-task-context">
         <span>關聯研究問題：</span><strong>{{ record.linkedTaskCard.title }}</strong>
         <span v-if="record.linkedTaskCard.nourishmentFeelingName">{{ record.linkedTaskCard.feelingDirection === 'AVOID' ? '不想感到' : record.linkedTaskCard.feelingDirection === 'WANT' ? '想感到' : '關注感受' }}「{{ record.linkedTaskCard.nourishmentFeelingName }}」</span>
@@ -71,7 +72,7 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
       <section class="reader-summary" aria-label="探索資訊">
         <div class="reader-bottom-grid">
           <section class="record-section record-topics">
-            <h4 class="record-label">主題</h4>
+            <h4 class="record-label">探索主題</h4>
             <div v-if="record.topics?.length" class="reader-topic-tags"><span v-for="topic in record.topics" :key="topic.id" class="record-badge record-badge--topic">{{ topic.name }}</span></div>
             <span v-else class="reader-hint">未分類</span>
             <div v-if="record.understandingNode || record.methodCandidate || record.highlight !== 'GENERAL'" class="record-badges reader-marker-tags" aria-label="標記">

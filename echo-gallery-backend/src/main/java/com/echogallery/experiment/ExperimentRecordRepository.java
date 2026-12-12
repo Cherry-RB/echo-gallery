@@ -8,6 +8,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.EntityGraph;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -16,6 +18,9 @@ import jakarta.persistence.LockModeType;
 
 public interface ExperimentRecordRepository extends JpaRepository<ExperimentRecord, Long>,
         JpaSpecificationExecutor<ExperimentRecord> {
+    @Override
+    @EntityGraph(attributePaths = { "linkedTaskCard", "linkedTaskCard.nourishmentFeeling", "linkedTemplate" })
+    Page<ExperimentRecord> findAll(Specification<ExperimentRecord> specification, Pageable pageable);
     Optional<ExperimentRecord> findByExperimentIdAndCreateRequestId(Long experimentId, UUID requestId);
 
     Optional<ExperimentRecord> findByIdAndExperimentIdAndExperimentUserId(Long id, Long experimentId, Long userId);
@@ -30,6 +35,11 @@ public interface ExperimentRecordRepository extends JpaRepository<ExperimentReco
     interface RecordCount { Long getExperimentId(); Long getRecordCount(); }
 
     interface TaskRecordCount { Long getTaskId(); Long getRecordCount(); }
+    interface TemplateRecordCount { Long getTemplateId(); Long getRecordCount(); }
+
+    @Query("select r.linkedTemplate.id as templateId, count(r) as recordCount from ExperimentRecord r where r.linkedTemplate.id in :ids group by r.linkedTemplate.id")
+    java.util.List<TemplateRecordCount> countByTemplateIds(@Param("ids") Collection<Long> ids);
+    long countByLinkedTemplateId(Long id);
 
     @Query("select r.experiment.id as experimentId, count(r) as recordCount from ExperimentRecord r where r.experiment.id in :ids group by r.experiment.id")
     java.util.List<RecordCount> countByExperimentIds(@Param("ids") Collection<Long> ids);
