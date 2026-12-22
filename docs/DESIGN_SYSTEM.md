@@ -345,6 +345,7 @@
 | 儲存／提交中 | 隱藏或停用 | 不關閉 | 不關閉 | 停用離開與重複提交，顯示 loading |
 
 - 「請求離開」先比較實際內容與初始值：無變更直接離開，有未儲存內容先確認放棄；繼續編輯時保留畫面與草稿。×、Esc、取消及程式主動離開共用判斷。
+- 瀏覽器返回、路由切換與工作區切換同樣須檢查仍開啟的表單草稿；不能以切換後卸載元件代替關閉確認。導航保護須與一般關閉共用判斷，取消時保留路由及輸入，提交中阻止離開；有本機草稿的長文流程保留其既有復原責任。
 - 關閉不代表取消已送出的 API。提交鎖定須覆蓋所有離開入口；失敗後解除鎖定並保留內容，不能只停用 footer 取消。
 - 「返回」切換上一步；「取消」放棄當層草稿；「關閉」結束閱讀或已完成流程。底部用語須對應實際結果，不把返回上一步誤標成關閉。
 - 表單的主要提交置於底部，文字表達目前動作與提交時機，不以同一個「儲存」同時表示切換步驟與寫入資料。清單中的排序、封存及即時回饋可在所屬項目直接執行，底部只保留關閉；不能把即時操作誤改成另一個待送出的表單。
@@ -392,7 +393,7 @@
 
 ### 9.1 已有元件與適用範圍
 
-以下前端路徑皆相對於 `echo-gallery-frontend/`。以下對照是實作索引，不是符合度或人工驗收清單。
+以下前端路徑皆相對於 `echo-gallery-frontend/`。以下對照是實作索引，不是符合度或人工驗收清單；保留在原始碼中的歷史元件仍須追查有效路由與實際呼叫者，不因檔案存在就作為現行流程推薦。
 
 #### 使用情境 → 設計模式 → 現有元件／功能流程
 
@@ -406,16 +407,18 @@
 | 閱讀或管理單一對象 | 詳情頁與補充脈絡 | `DetailShell.vue`、`DetailHeading.vue`、`SidePanel.vue`；參考實驗與展品詳情 | 共用導覽與層級，不強求相同欄數、區塊順序或業務操作 |
 | 建立／編輯一般資料或短備註 | 表單／短表單彈窗 | `src/components/AppDialog.vue`、`src/components/ui/FormSection.vue`；參考現有實驗／展品編輯流程 | 寬度依 7.2 選擇；草稿保護、提交時機與驗證需按實際流程核對 |
 | 記下一次行動、發現、嘗試或收益 | 記錄型表單 | 參考 `src/components/experiment/ExperimentRecordEditor.vue`、`src/components/treasure/TreasureYieldDialog.vue` | 共用核心輸入與補充脈絡分層；不複製不同領域的必填欄位，亦不把研究問題回饋當成必經前置 |
-| 搜尋並單選卡片或對象 | 單選候選清單 | `src/components/ui/PickerOption.vue`、`src/components/CardPickerDialog.vue` | 核對是否選取即提交、返回父表單或需確認，不混用提交時機 |
+| 搜尋並單選對象 | 單選候選清單 | `src/components/ui/PickerOption.vue`；參考 `src/components/treasure/TreasureSourcePicker.vue` 的來源實驗選取 | 核對是否選取即提交、返回父表單或需確認，不混用提交時機；探索創作不套用收藏候選流程 |
+| 新增／編輯泛用素材 | 短表單或所屬表單內的欄位組 | `src/components/material/MaterialLinkFields.vue`、`src/components/work/MaterialLinkDialog.vue` | 共用網址、名稱與備註輸入；保存時機、權限、上限與版本由所屬內容管理，不要求先建立收藏卡片或全站素材 |
+| 開啟素材來源 | 一般連結與選填備註 | `src/components/material/MaterialLinkItem.vue` | 連結新分頁開啟並保留原網址，不背景抓取全文、預覽或收藏狀態；素材不能套用探索紀錄全文閱讀操作 |
 | 選擇、建立或移除本次試法 | 可選關聯＋欄位內新增 | `src/components/experiment/ExperimentRecordEditor.vue`、`src/views/experiment/ExperimentTemplateList.vue` | 試法模板獨立保存；「＋新增試法」先建立模板，再帶入尚未儲存的紀錄。紀錄可留空或移除關聯，不能把試法文字、研究問題或方法備選標記混為同一欄 |
-| 跨分頁選取多筆素材或來源 | 候選＋已選／設定 | `src/components/ui/PickerWorkspace.vue`、`SelectionSummary.vue`；參考 `src/components/work/WorkSourcePicker.vue` | 重用選取與摘要體驗；資料來源、搜尋、上限及保存語意仍由業務決定 |
+| 跨分頁選取探索紀錄或站內來源 | 候選＋已選／設定 | `src/components/ui/PickerWorkspace.vue`、`SelectionSummary.vue`；參考 `src/components/work/WorkSourcePicker.vue` | 重用選取與摘要體驗；資料來源、搜尋、上限及保存語意仍由業務決定。手動輸入的素材網址不是候選查詢，不為一致外觀恢復跨區收藏選擇器 |
 | 篩選探索紀錄並閱讀／再記一筆 | 主題目錄＋結果工作區 | `src/components/experiment/ExperimentRecordWorkspace.vue`、`ExperimentRecordReader.vue`、`ExperimentRecordEditor.vue` | 查詢草稿與已套用條件分開；側欄只改主題維度，問題與試法可交叉篩選；再記一筆只預填目前具體脈絡，不連動修改原紀錄或套用模板其他預設 |
 | 跨列表、詳情與總覽回訪試法 | 試法模板集合＋卡片＋歷程 | `src/views/experiment/ExperimentTemplateList.vue`、`src/components/experiment/ExperimentTemplateCard.vue`、`ExperimentTemplateQuickRecord.vue` | 一試法一模板；卡片主內容導向按試法篩選的工作區，數字開歷程，「＋紀錄」才帶入整組預設。三個入口共用操作語意，不能只因視覺相同就共用資料保存責任 |
 | 管理具名條件或感受設定 | 清單 → 編輯子流程 | `src/components/card-theme/CardThemeBoardManagerDialog.vue`、`src/components/experiment/NourishmentFeelingManagerDialog.vue` | 可參照返回、草稿及自然寬度；預設、排序、封存與刪除語意仍各自處理 |
 | 選擇既有標籤組成主題 | 搜尋＋跨頁複選＋已選標籤 | `CardThemeBoardManagerDialog.vue`；對照 `src/views/center/TagCenter.vue` | 只接受既有標籤 ID，不直接套用可新建標籤的 `TagSelection`；空搜尋仍能瀏覽 |
 | 查看回饋並記下一次感受 | 卡片底列即時回饋 | `src/components/experiment/ExperimentTaskCard.vue`、`ExperimentTaskCollection.vue` | 三類空心／實心圖示與計數直接操作；每卡的收回上下文、原子化改選、版本檢查與快取更新由業務管理 |
 | 不改排程地連續欣賞卡片 | 單卡閱讀＋固定導覽 | `src/views/boards/CardWanderReader.vue`、`src/utils/composables/useCardWanderSession.ts` | 每輪以 seed 與 cursor 維持隨機排列且不重複；上一張與已看下一張重播 session 歷程，新一輪才產生新 seed；不移植今日回顧副作用 |
-| 將卡片或探索紀錄用於作品 | 跨模組建立／加入流程 | `src/components/work/UseForWork.vue`、`WorkUseFlow.vue` | 來源只成為作品參考素材；探索紀錄的卡片、列表與閱讀器應回顯既有作品關聯，建立與加入既有作品共用同一流程 |
+| 將探索紀錄用於作品 | 探索創作內部建立／加入流程 | `src/components/work/UseForWork.vue`、`WorkUseFlow.vue` | 來源只成為作品參考素材；探索紀錄的卡片、列表與閱讀器應回顯既有作品關聯，建立與加入既有作品共用同一流程；不由收藏卡片發起 |
 | 讀取紀錄、歷程或全文 | 歷程閱讀／長文展開 | `HistoryDialog.vue`、`HistoryTimeline.vue`、`HistoryEvent.vue`、`ExpandableText.vue` | 依內容選取事件、時間軸或全文閱讀，不強制所有歷程採雙欄 |
 | 顯示作品正文及輔助資訊 | 長文工作區 | 參考 `src/components/work/WorkWorkspace.vue` | 純文字三區及輔助區各司其職；自動儲存與版本規則不可直接移植到其他功能 |
 | 提供封面網址與載入預覽 | 圖片欄位與展示 | `CoverImage.vue`、`CoverImageField.vue`、`src/utils/imageUrl.ts` | 重用合法網址與載入失敗語意，呈現比例可因內容而異 |
@@ -432,16 +435,16 @@
 | 詳情組合 | `src/components/ui/DetailShell.vue`、`src/components/ui/DetailHeading.vue` | 已用於實驗與展品；卡片閱讀模式可保留等效組合 |
 | 詳情側欄 | `src/components/ui/SidePanel.vue` | 主題背景、框線、陰影、內距及關聯互動表面；可用原生 section／details，收合狀態與操作由呼叫端管理 |
 | 彈窗外殼 | `src/components/AppDialog.vue` | 寬高、可選 body 捲動、footer 與關閉攔截介面；不自動具備草稿保護 |
-| 選擇器 | `src/components/CardPickerDialog.vue`、`src/components/ui/PickerWorkspace.vue`、`src/components/ui/PickerOption.vue` | 卡片選擇及可重用候選／摘要結構；設定與保存由業務負責 |
+| 選擇器 | `src/components/ui/PickerWorkspace.vue`、`src/components/ui/PickerOption.vue`；參考 `src/components/work/WorkSourcePicker.vue`、`src/components/treasure/TreasureSourcePicker.vue` | 站內來源候選與摘要結構；資料資格、設定與保存由業務負責，素材網址則使用素材表單 |
+| 素材欄位與呈現 | `src/components/material/MaterialLinkFields.vue`、`MaterialLinkItem.vue` | 純欄位與連結呈現，不自行查詢收藏、設定 owner 或決定保存時機 |
 | 紀錄與標籤選取 | `src/components/ui/RecordPickerOption.vue`、`src/components/ui/TagSelection.vue` | 共用紀錄候選的日期／行動／發現排列，以及標籤搜尋與選取；不接管業務資料或提交 |
 | 探索紀錄集合 | `src/components/experiment/ExperimentRecordWorkspace.vue`、`ExperimentRecordCard.vue`、`ExperimentRecordList.vue` | 共用查詢、卡片／列表、單筆閱讀與更多操作；不是舊探索線活動流 |
 | 探索紀錄輸入與閱讀 | `src/components/experiment/ExperimentRecordEditor.vue`、`ExperimentRecordReader.vue` | 輸入的補充欄位預設收合；閱讀另呈現主題、標記、參考與日期。權限須逐項核對，不能只因傳入 `editable=false` 就推定所有內部操作唯讀 |
 | 探索主題與試法模板 | `src/components/experiment/ExperimentTopicDirectory.vue`、`ExperimentTopicManagerDialog.vue`、`ExperimentTemplateCard.vue`、`src/views/experiment/ExperimentTemplateList.vue` | 主題歸屬、試法關聯與模板預設互相獨立；`ExperimentOrganizationPanel.vue` 的歷史文字快捷設定不是目前詳情的主要試法入口 |
 | 研究問題集合與表單 | `src/components/experiment/ExperimentTaskCollection.vue`、`ExperimentTaskCard.vue`、`ExperimentTaskFormDialog.vue` | 跨實驗與單一實驗共用；卡片回饋、建立紀錄與歷程入口各自保留操作責任。檔名與內部 API 暫留 `Task` 是相容性選擇，不代表對外語意仍是任務 |
 | 滋養感受 | `src/components/experiment/NourishmentFeelingBadge.vue`、`NourishmentFeelingFields.vue`、`NourishmentFeelingManagerDialog.vue` | 共用標籤、欄位與清單／編輯流程；識別色不作為回饋結果或強制激勵 |
-| 已選摘要 | `src/components/ui/SelectionSummary.vue`、`src/components/ui/CardPickerSelectionSummary.vue` | 已選名稱、metadata 與操作，依資料形狀選用 |
-| 目標追蹤狀態 | `src/components/goal/GoalBadge.vue` | 只在進行中且未封存的目標關聯存在時顯示；點擊僅開啟目標與關聯原因，不觸發外層導航。非詳情頁放在標題列右側，有操作或其他元件時放在其左方；詳情頁放在標題上一行的既有資訊之後。可選取列表保留核取方塊的既有選取語意，旗幟不取代核取控制。 |
-| 集合卡片本身可開啟詳情，並含少量獨立操作 | `src/views/experiment/ExperimentList.vue`、`src/views/goal/GoalList.vue` 的 `el-card.app-collection-card` | 卡片容器承接 click、Enter 與 Space；卡內次要操作須停止事件傳遞。列表頁的 hover、focus 與減少動態效果由共用 class 承接；工作區摘要須先對照同一工作區的摘要卡，不因可開啟詳情就套用列表卡的浮動或陰影。 |
+| 已選摘要 | `src/components/ui/SelectionSummary.vue` | 已選名稱、metadata 與操作，依資料形狀選用，不連帶接管來源業務 |
+| 集合卡片本身可開啟詳情，並含少量獨立操作 | `src/views/experiment/ExperimentList.vue` 的 `el-card.app-collection-card` | 卡片容器承接 click、Enter 與 Space；卡內次要操作須停止事件傳遞。列表頁的 hover、focus 與減少動態效果由共用 class 承接；工作區摘要須先對照同一工作區的摘要卡，不因可開啟詳情就套用列表卡的浮動或陰影。 |
 | 歷程 | `src/components/ui/HistoryDialog.vue`、`src/components/ui/HistoryTimeline.vue`、`src/components/ui/HistoryEvent.vue`、`src/components/ui/HistoryFields.vue` | 外殼、事件與對照欄位；不強迫所有紀錄雙欄 |
 | 歷程入口／長文 | `src/components/ui/RecordHistoryTrigger.vue`、`src/components/ExpandableText.vue` | 名稱＋計數與全文展開 |
 | 封面 | `src/components/ui/CoverImage.vue`、`src/components/ui/CoverImageField.vue`、`src/utils/imageUrl.ts` | 可選圖片網址、預覽與失敗處理 |
@@ -460,7 +463,6 @@
 | `src/views/experiment/ExperimentList.vue`、`src/views/treasure/TreasureList.vue` | 列表工作區、局部操作與統計對照 | 現有兩頁已完全符合本文件 |
 | `src/views/CardDetail.vue` | 卡片建立入口、閱讀與屬性區、編輯彈窗 | 其所有分支都適用於其他功能 |
 | `src/views/experiment/ExperimentDetail.vue`、`src/views/treasure/TreasureDetail.vue` | 詳情導覽、主題與業務內容的組合 | 必須相同欄數、區塊順序或操作數量 |
-| `src/views/issue/IssueList.vue`、`src/views/issue/IssueDetail.vue` | 工作區、狀態摘要及內容編輯 | 所有工作區都必須採用相同狀態模型 |
 | `src/views/overview/OverviewDashboard.vue`、`src/views/overview/OverviewRecent.vue`、`src/views/overview/CardReturnOverview.vue` | 聚合資料在工作區中的組織 | 每種統計需要新頁面外殼或巢狀卡片 |
 | `src/components/experiment/ExperimentRecordEditor.vue`、`src/components/QuickCreateCardDialog.vue` | 記錄型密度、快速建立與成功後續操作 | 關閉行為與成功畫面文案已全部符合現行規範 |
 | `src/views/boards/AllCardsBoard.vue`、`src/components/card-theme/CardThemeBoardManagerDialog.vue` | 範圍與檢視分開、標籤搜尋及管理子流程 | 不可推定主題會複製卡片或形成獨立收藏庫；主題只保存具名查詢條件 |
@@ -488,12 +490,13 @@
 | 主題與感受管理 | 清單提供立即管理操作；建立／編輯為保留草稿的子流程，依目前內容調整寬度 | 不固定大型雙欄，不重複顯示空白編輯區；返回清單與關閉外殼依實際草稿處理 |
 | 標籤查找 | 主題設定提供空搜尋候選、跨頁保留複選及已選標籤；即時防抖搜尋 | 對齊標籤管理的視覺語言，不代表兩處提交時機、建立標籤資格與查詢狀態必須相同 |
 | 單卡漫遊 | 固定頂部提供範圍、前後瀏覽與完整詳情，來源網址以網域文字及緊湊的「開啟來源」按鈕呈現；閱讀本身不寫入回流排程 | 同一輪沿用 seed 與 opaque cursor，依隨機排列向後讀且不重複；上一張與已看下一張重播 session 歷程，輪次結束後由使用者開始新一輪。列表的「隨機排列」共用後端 contract，但各自管理輪次 |
-| 來源管理子流程 | 同一外殼中明示返回；取消變更／確認來源返回成果表單，×、Esc 沿用返回並放棄當層未確認選擇的語意 | 父層草稿保留，確認來源後仍待成果儲存；這是 7.3 的限定例外，不推廣至所有 × |
+| 展品創作脈絡 | 詳情頁以獨立彈窗管理素材、來源實驗及來源展品，選擇結果先保留為同一份草稿，按「儲存創作脈絡」才整組提交 | 不將來源選取誤當成已保存，也不套用歷史版建立展品時的來源子流程；取消與離開依 7.3，不能假設還有另一個父表單等待儲存 |
 | 卡片閱讀詳情 | 主要閱讀與屬性側欄可保留不同組合 | 兩者認知角色不同，仍遵守導覽、操作與重排規則 |
-| 目標追蹤旗幟 | 旗幟表示此項目被至少一個進行中且未封存的目標追蹤，是狀態資訊。列表、摘要與集合卡放在標題列右側；該列有操作按鈕或其他元件時，旗幟位於這些元件左方，保留原有元件的位置。詳情頁放在標題上一行，緊接該行既有資訊之後；使用 `DetailHeading` 時放入 `eyebrow` 插槽。 | 不放在正文開頭；不顯示於目標本身、統計彙總及沒有活躍追蹤關聯的項目。若項目可開啟詳情，旗幟必須維持獨立可點擊，不能巢狀放入連結或按鈕，也不觸發外層導航。 |
+| 工作區導覽 | 收藏回流與探索創作共用外框，桌機側欄與手機抽屜均按目前路由顯示所屬入口，品牌返回該工作區首頁 | 不以全域偏好同步切換其他分頁，不混入另一區的主要操作；新建卡片只屬收藏，退場頁不提供失效的建立按鈕。草稿與提交中保護依 7.3，不因切換而跳過 |
+| 素材與內部來源 | 素材以網址、名稱與備註呈現；探索紀錄來源維持全文閱讀與回到選擇器的流程 | 名稱一致不代表保存方式相同；來源集合版本與正文版本分開，失敗／衝突保留輸入，不自動換新版本後盲目覆寫 |
 | 作品長文編輯 | 主專注、構思與已寫稿件可獨立切換、儲存與複製；手機在編輯區附近切換，專注模式保留目前內容與儲存狀態 | 三區皆為純文字，保留輸入符號與換行；外部來源亦可編輯站內內容，展品依主要稿件來源開啟外部文件或閱讀已寫稿件。 |
 
-**功能設定備註：** 預覽筆數、來源數量及候選上限屬業務設定，以現行元件、API 契約與功能文件核對，不作為跨功能的全域規則。展品來源已提供卡片與展品複選、實驗單選，不沿用早期「只能一張來源卡片」描述。本節的映射不是全站合規保證；現行限制集中於 `CURRENT_PRODUCT_DESIGN_BASELINE.md`，不能把限制升格為設計原則。
+**功能設定備註：** 預覽筆數、來源數量及候選上限屬業務設定，以現行元件、API 契約與功能文件核對，不作為跨功能的全域規則。展品脈絡包含多筆素材、來源展品複選與來源實驗單選，不沿用舊收藏卡片來源模型。目標與議事廳已退場，不再作為現行元件映射或保留例外；資料與 API 細節見[隔離重構計畫](44_收藏回流與探索創作詳細設計與實作計畫.md)。本節的映射不是全站合規保證；現行限制集中於 `CURRENT_PRODUCT_DESIGN_BASELINE.md`，不能把限制升格為設計原則。
 
 ### 9.3 驗收與維護
 
