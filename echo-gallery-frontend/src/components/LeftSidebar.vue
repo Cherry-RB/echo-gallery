@@ -14,12 +14,13 @@ import {
   CollectionTag,
   Aim,
   Trophy,
-  Flag,
+
   Menu
 } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/authStore';
 import { storeToRefs } from 'pinia';
 import ThemeSwitcher from './ThemeSwitcher.vue'
+import { workspaceEntries } from '../utils/workspaces'
 
 const route = useRoute();
 const router = useRouter();
@@ -36,20 +37,25 @@ const userProfile = ref({
   avatar: 'https://cube.elemecdn.com/0/88/03b0d39583f48206768a7534e55bcpng.png',
 })
 
-const menuItems = [
-  { name: '總覽', path: '/overview', icon: Menu },
-  { name: '目標看板', path: '/board/goals', icon: Flag },
+const workspace = computed(() => route.meta.workspace === 'studio' ? 'studio' : 'collection')
+const workspaceEntry = computed(() => workspaceEntries[workspace.value])
+const menuItems = computed(() => workspace.value === 'collection' ? [
   { name: '今日回流', path: '/board/today', icon: Calendar },
   { name: '全部卡片', path: '/board/all', icon: Postcard },
+  { name: '標籤管理', path: '/center/tag', icon: CollectionTag },
+  { name: '卡片查詢', path: '/search', icon: Search },
+  { name: '回流狀態', path: '/overview/cards', icon: Menu },
+] : [
+  { name: '總覽', path: '/overview', icon: Menu },
   { name: '實驗場', path: '/experiments/templates', icon: Aim },
   { name: '創作台', path: '/works', icon: MessageBox },
   { name: '展覽館', path: '/treasures', icon: Trophy },
-  { name: '標籤管理', path: '/center/tag', icon: CollectionTag },
-  { name: '卡片查詢', path: '/search', icon: Search },
-]
+])
+const switchWorkspace = (value: string | number | boolean | undefined) => {
+  if (value === 'collection' || value === 'studio') void router.push(workspaceEntries[value])
+}
 
 const activeMenu = computed(() => {
-  if (route.path.startsWith('/goals')) return '/board/goals'
   if (route.path.startsWith('/works/')) return '/works'
   if (route.path.startsWith('/experiments')) return '/experiments/templates'
   return route.path
@@ -71,18 +77,23 @@ const resetDemo = async () => {
   )
   await authStore.resetDemo()
   ElMessage.success('展示資料已恢復初始狀態')
-  window.location.assign('/overview')
+  window.location.assign(workspaceEntry.value)
 }
 </script>
 
 <template>
   <div class="sidebar-wrapper">
-    <router-link to="/overview" class="sidebar-brand" aria-label="前往總覽">
-      <img class="brand-logo" src="/favicon.svg" alt="" />
+    <router-link :to="workspaceEntry" class="sidebar-brand" aria-label="返回工作區首頁">
+      <img class="brand-logo" :src="'/favicon.svg'" alt="" />
       <h2 class="brand-title">EchoGallery</h2>
     </router-link>
 
-    <el-button type="primary" size="large" :icon="Plus" class="create-card-btn" @click="openQuickCreate">
+    <el-radio-group :model-value="workspace" class="workspace-switcher" aria-label="工作區" @change="switchWorkspace">
+      <el-radio-button value="collection">收藏回流</el-radio-button>
+      <el-radio-button value="studio">探索創作</el-radio-button>
+    </el-radio-group>
+
+    <el-button v-if="route.meta.workspace === 'collection'" type="primary" size="large" :icon="Plus" class="create-card-btn" @click="openQuickCreate">
       新建卡片
     </el-button>
 
@@ -154,6 +165,9 @@ const resetDemo = async () => {
 </template>
 
 <style scoped>
+.workspace-switcher { display: flex; margin-bottom: var(--space-md); }
+.workspace-switcher :deep(.el-radio-button) { flex: 1; }
+.workspace-switcher :deep(.el-radio-button__inner) { width: 100%; padding-inline: 8px; }
 .sidebar-wrapper {
   display: flex;
   flex-direction: column;

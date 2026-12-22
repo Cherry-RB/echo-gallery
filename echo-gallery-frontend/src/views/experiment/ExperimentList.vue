@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GoalBadge from '../../components/goal/GoalBadge.vue'
 import { computed, reactive, ref } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage } from 'element-plus'
@@ -167,7 +166,7 @@ const submit = () => {
                 <h2 class="experiment-title">{{ experiment.title }}</h2>
               </el-tooltip>
               <div class="experiment-card-actions">
-                <GoalBadge kind="EXPERIMENT" :id="experiment.id" />
+
               </div>
             </header>
             <el-tooltip :content="experiment.desiredOutcome || experiment.startingPoint || experiment.hypothesis || experiment.description || '尚未補充實驗方向。'" :show-after="400" placement="top" popper-class="content-tooltip">

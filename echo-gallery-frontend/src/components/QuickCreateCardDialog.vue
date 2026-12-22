@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import TagSelection from './ui/TagSelection.vue'
-import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { FormInstance } from 'element-plus'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus } from '@element-plus/icons-vue'
@@ -15,8 +15,6 @@ import type { CardContentRequest, CardDto } from '../types/card'
 import AppDialog from './AppDialog.vue'
 import CoverImageField from './ui/CoverImageField.vue'
 
-const AddCardToIssueDialog = defineAsyncComponent(() => import('./issue/AddCardToIssueDialog.vue'))
-const AddCardToExperimentDialog = defineAsyncComponent(() => import('./experiment/AddCardToExperimentDialog.vue'))
 
 const props = withDefaults(defineProps<{
   modelValue: boolean
@@ -59,8 +57,6 @@ const getInitialOptionalFields = (): OptionalField[] => cardData.value.content?.
 const visibleOptionalFields = ref<OptionalField[]>(getInitialOptionalFields())
 const titleInputRef = ref<{ focus: () => void }>()
 const createdCardId = ref<string | null>(null)
-const addIssueDialogVisible = ref(false)
-const addExperimentDialogVisible = ref(false)
 const isCustomCreatePending = ref(false)
 const router = useRouter()
 const dialogVisible = computed({
@@ -99,8 +95,6 @@ const resetForm = () => {
   tagPopoverVisible.value = false
   tagSearchQuery.value = ''
   createdCardId.value = null
-  addIssueDialogVisible.value = false
-  addExperimentDialogVisible.value = false
   cardFormRef.value?.clearValidate()
 }
 
@@ -159,28 +153,31 @@ const confirmDiscard = () => ElMessageBox.confirm(
   { confirmButtonText: '放棄內容', cancelButtonText: '繼續編輯', type: 'warning' },
 )
 
-const requestClose = async () => {
-  if (isSubmitting.value) return
-  if (createdCardId.value || !hasUnsavedChanges.value) {
-    dialogVisible.value = false
-    return
+let confirmingDiscard = false
+const confirmAndClose = async (done: () => void): Promise<boolean> => {
+  if (isSubmitting.value || confirmingDiscard) return false
+  const draft = cardData.value
+  if (!createdCardId.value && hasUnsavedChanges.value) {
+    confirmingDiscard = true
+    try {
+      await confirmDiscard()
+    } catch {
+      return false
+    } finally {
+      confirmingDiscard = false
+    }
   }
-  try {
-    await confirmDiscard()
-    if (!isSubmitting.value && props.modelValue) dialogVisible.value = false
-  } catch {
-    // 使用者選擇繼續編輯時維持彈窗開啟。
-  }
+  if (isSubmitting.value || !props.modelValue || cardData.value !== draft) return false
+  done()
+  return true
 }
 
-const handleBeforeClose = (done: () => void) => {
-  if (isSubmitting.value) return
-  if (createdCardId.value || !hasUnsavedChanges.value) {
-    done()
-    return
-  }
-  confirmDiscard().then(() => { if (!isSubmitting.value && props.modelValue) done() }).catch(() => undefined)
-}
+const requestClose = () => confirmAndClose(() => { dialogVisible.value = false })
+const handleBeforeClose = (done: () => void) => { void confirmAndClose(done) }
+
+// 跨工作區導頁或瀏覽器返回前先確認草稿，避免元件直接卸載而遺失內容。
+const removeNavigationGuard = router.beforeEach(() => props.modelValue ? requestClose() : true)
+onBeforeUnmount(removeNavigationGuard)
 
 defineExpose({ requestClose })
 
@@ -245,8 +242,6 @@ const limitTextLength = (field: 'title' | 'cardNote', maximum: number) => {
         <div v-if="canPlaceCreatedCard" class="create-placement-actions">
           <span>接著安放（選填）</span>
           <div>
-            <el-button plain @click="addExperimentDialogVisible = true">加入探索線</el-button>
-            <el-button plain @click="addIssueDialogVisible = true">加入議題</el-button>
           </div>
         </div>
       </div>
@@ -385,16 +380,8 @@ const limitTextLength = (field: 'title' | 'cardNote', maximum: number) => {
     </template>
   </AppDialog>
 
-  <AddCardToExperimentDialog
-    v-if="createdCardId && canPlaceCreatedCard"
-    v-model="addExperimentDialogVisible"
-    :card-id="createdCardId"
-  />
-  <AddCardToIssueDialog
-    v-if="createdCardId && canPlaceCreatedCard"
-    v-model="addIssueDialogVisible"
-    :card-id="createdCardId"
-  />
+
+
 </template>
 
 <style scoped>

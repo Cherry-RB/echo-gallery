@@ -9,23 +9,24 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import com.echogallery.card.*;
+import com.echogallery.material.MaterialLinkInput;
+import com.echogallery.material.MaterialLinkValidator;
+import com.echogallery.common.PageResponse;
 import com.echogallery.experiment.*;
 import com.echogallery.treasure.*;
+import com.echogallery.user.UserLockService;
 import com.echogallery.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor @Transactional(readOnly = true)
 public class WorkService {
-    private final com.echogallery.goal.GoalActivityRecorder goalActivity;
     private final CreativeWorkRepository works;
     private final WorkSourceRepository sources;
-    private final CardRepository cards;
     private final ExperimentRepository experiments;
     private final ExperimentRecordRepository experimentRecords;
     private final TreasureRepository treasures;
     private final TreasureService treasureService;
-    private final TreasureLifecycle lifecycle;
+    private final UserLockService userLocks;
     private final Clock clock;
 
     public record Summary(Long id, String title, String description, Long experimentId, String experimentTitle,
@@ -33,9 +34,10 @@ public class WorkService {
             boolean archived, Long treasureId, ZonedDateTime editedAt, Integer characterCount) {}
     public record Detail(Summary work, String body, long bodyVersion, String ideas, long ideasVersion, String manuscript, long manuscriptVersion, String externalUrl, LocalDate firstCompletedOn,
             ZonedDateTime stageChangedAt, String shareUrl, LocalDate sharedOn, String shareNote) {}
-    public record SourceView(Long id, Long cardId, Long recordId, String title, String text,
-            Long experimentId, String experimentTitle, boolean archived, String tryText, String discovery) {}
-    public record Usage(Long cardId, Long recordId, Long workId, String title, boolean archived) {}
+    public record SourceView(Long id, WorkSource.Kind kind, MaterialLinkInput material, Long recordId,
+            String title, String text, Long experimentId, String experimentTitle, boolean archived, String tryText, String discovery) {}
+    public record SourceCollection(long version, List<SourceView> items) {}
+    public record Usage(Long recordId, Long workId, String title, boolean archived) {}
     public record ExperimentOption(Long id, String title, boolean archived) {}
     public record SavedBody(String body, long bodyVersion, ZonedDateTime editedAt) {}
 
@@ -77,10 +79,10 @@ public class WorkService {
         return experiments.findAllByUserId(owner()).stream().map(e -> new ExperimentOption(e.getId(), e.getTitle(), e.isArchived())).toList();
     }
     @Transactional public Detail create(WorkRequests.Info request) {
-        var user = lifecycle.lockOwner(owner());
+        var user = userLocks.lockOwner(owner());
         var w = new CreativeWork(); w.setUser(user); w.setCreatedAt(now()); w.setStageChangedAt(now());
         info(w, request); works.saveAndFlush(w);
-        if (request.sources() != null && !request.sources().isEmpty()) addSources(w.getId(), new WorkRequests.Sources(request.sources()));
+        if (request.sources() != null && !request.sources().isEmpty()) addSources(w.getId(), new WorkRequests.Sources(0L, request.sources()));
         return detail(w);
     }
     @Transactional public Detail update(Long id, WorkRequests.Info request) {
@@ -116,9 +118,6 @@ public class WorkService {
         if (w.getStage() != request.stage() || !Objects.equals(w.getFirstCompletedOn(), request.firstCompletedOn())) {
             if (w.getStage() != request.stage()) { w.setStage(request.stage()); w.setStageChangedAt(now()); }
             w.setFirstCompletedOn(request.firstCompletedOn()); w.setEditedAt(now());
-            goalActivity.record("WORK_STAGE_CHANGED", "work-stage:" + id + ":" + java.util.UUID.randomUUID(),
-                com.echogallery.goal.GoalData.Kind.WORK, id,
-                java.util.Map.of("stage", w.getStage().name(), "firstCompletedOn", java.util.Objects.toString(w.getFirstCompletedOn(), "")));
         }
         return detail(w);
     }
@@ -134,68 +133,92 @@ public class WorkService {
         lock(); var w = owned(id); w.setArchived(archived); return detail(w);
     }
     @Transactional public void delete(Long id) { lock(); works.delete(owned(id)); }
-    public List<SourceView> sources(Long id) {
-        owned(id); return sources.findByWorkIdOrderByIdDesc(id).stream()
-                .map(s -> s.getCard() != null ? card(s.getId(), s.getCard()) : record(s.getId(), s.getRecord())).toList();
+    public SourceCollection sources(Long id) {
+        var work = owned(id);
+        return new SourceCollection(work.getSourcesVersion(), sources.findByWorkIdOrderByIdDesc(id).stream().map(this::sourceView).toList());
     }
-    @Transactional public List<SourceView> addSources(Long id, WorkRequests.Sources request) {
-        lock(); var w = active(id);
+    @Transactional public SourceCollection addSources(Long id, WorkRequests.Sources request) {
+        lock(); var work = active(id); checkSourcesVersion(work, request.expectedVersion());
+        boolean changed = false;
         for (var input : request.sources()) {
-            if ((input.cardId() == null) == (input.recordId() == null)) fail(HttpStatus.BAD_REQUEST, "來源必須且只能選擇一張卡片或一筆探索紀錄");
-            var s = new WorkSource(); s.setWork(w);
-            if (input.cardId() != null) {
-                var c = cards.findById(input.cardId()).filter(x -> x.getUser().getId().equals(owner())).orElseThrow(this::missing);
-                if (sources.existsByWorkIdAndCardId(id, c.getId())) continue;
-                s.setCard(c);
+            if (input.kind() == null) fail(HttpStatus.BAD_REQUEST, "請指定素材連結或探索紀錄");
+            var source = new WorkSource(); source.setWork(work); source.setKind(input.kind());
+            if (input.kind() == WorkSource.Kind.LINK) {
+                if (input.recordId() != null) fail(HttpStatus.BAD_REQUEST, "素材連結不能同時指定探索紀錄");
+                applyMaterial(source, input.material());
             } else {
+                if (input.recordId() == null || input.material() != null) fail(HttpStatus.BAD_REQUEST, "探索紀錄來源只能指定紀錄");
                 var record = experimentRecords.findById(input.recordId())
                         .filter(item -> item.getExperiment().getUser().getId().equals(owner()))
                         .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "指定的探索紀錄不存在或不可使用"));
                 if (sources.existsByWorkIdAndRecordId(id, record.getId())) continue;
-                s.setRecord(record);
+                source.setRecord(record);
             }
-            sources.saveAndFlush(s);
-            goalActivity.record("WORK_SOURCE_ADDED", "work-source:" + s.getId(), com.echogallery.goal.GoalData.Kind.WORK, id,
-                s.getCard() != null ? java.util.Map.of("cardId", s.getCard().getId()) : java.util.Map.of("recordId", s.getRecord().getId()));
+            sources.saveAndFlush(source);
+            changed = true;
+        }
+        if (changed) work.setSourcesVersion(work.getSourcesVersion() + 1);
+        return sources(id);
+    }
+    @Transactional public SourceCollection updateMaterial(Long id, Long sourceId, WorkRequests.Material request) {
+        lock(); var work = active(id); checkSourcesVersion(work, request.expectedVersion());
+        var source = sourceOwned(id, sourceId);
+        if (source.getKind() != WorkSource.Kind.LINK) fail(HttpStatus.BAD_REQUEST, "探索紀錄來源不能改成素材連結");
+        var material = MaterialLinkValidator.required(request.material());
+        if (!Objects.equals(source.getUrl(), material.url()) || !Objects.equals(source.getLabel(), material.label()) || !Objects.equals(source.getNote(), material.note())) {
+            applyMaterial(source, material);
+            work.setSourcesVersion(work.getSourcesVersion() + 1);
         }
         return sources(id);
     }
-    @Transactional public void removeSource(Long id, Long sourceId) {
-        lock(); active(id);
-        var source = sources.findById(sourceId).filter(x -> x.getWork().getId().equals(id)).orElseThrow(this::missing);
-        sources.delete(source);
+    @Transactional public SourceCollection removeSource(Long id, Long sourceId, Long expectedVersion) {
+        lock(); var work = active(id); checkSourcesVersion(work, expectedVersion);
+        sources.delete(sourceOwned(id, sourceId));
+        sources.flush();
+        work.setSourcesVersion(work.getSourcesVersion() + 1);
+        return sources(id);
+    }
+    private WorkSource sourceOwned(Long id, Long sourceId) {
+        return sources.findById(sourceId).filter(source -> source.getWork().getId().equals(id)).orElseThrow(this::missing);
+    }
+    private void checkSourcesVersion(CreativeWork work, Long expectedVersion) {
+        if (expectedVersion == null || expectedVersion != work.getSourcesVersion()) fail(HttpStatus.CONFLICT, "作品來源已有更新，請保留草稿並重新載入");
+    }
+    private void applyMaterial(WorkSource source, MaterialLinkInput input) {
+        var material = MaterialLinkValidator.required(input);
+        source.setUrl(material.url()); source.setLabel(material.label()); source.setNote(material.note());
+    }
+    private SourceView sourceView(WorkSource source) {
+        if (source.getKind() == WorkSource.Kind.RECORD) return record(source.getId(), source.getRecord());
+        var material = new MaterialLinkInput(source.getUrl(), source.getLabel(), source.getNote());
+        return new SourceView(source.getId(), WorkSource.Kind.LINK, material, null,
+                material.label() == null ? material.url() : material.label(), material.note() == null ? "" : material.note(), null, null, false, null, null);
     }
     public List<Usage> usages(List<Long> cardIds, List<Long> recordIds) {
-        if (cardIds.size() + recordIds.size() > 100) fail(HttpStatus.BAD_REQUEST, "一次最多查詢 100 筆來源");
-        if (cardIds.isEmpty() && recordIds.isEmpty()) return List.of();
-        var result = new ArrayList<Usage>();
-        sources.usages(owner(), cardIds.isEmpty() ? List.of(-1L) : cardIds).forEach(s ->
-                result.add(new Usage(s.getCard().getId(), null, s.getWork().getId(), s.getWork().getTitle(), s.getWork().isArchived())));
-        sources.recordUsages(owner(), recordIds.isEmpty() ? List.of(-1L) : recordIds).forEach(s ->
-                result.add(new Usage(null, s.getRecord().getId(), s.getWork().getId(), s.getWork().getTitle(), s.getWork().isArchived())));
-        return result;
+        if (!cardIds.isEmpty()) fail(HttpStatus.GONE, "收藏卡片的作品反查已退場");
+        if (recordIds.size() > 100) fail(HttpStatus.BAD_REQUEST, "一次最多查詢 100 筆紀錄");
+        if (recordIds.isEmpty()) return List.of();
+        return sources.recordUsages(owner(), recordIds).stream()
+                .map(source -> new Usage(source.getRecord().getId(), source.getWork().getId(), source.getWork().getTitle(), source.getWork().isArchived())).toList();
     }
     public PageResponse<SourceView> candidates(String kind, String keyword, Long experimentId, int page, int size) {
-        if ("CARD".equals(kind)) {
-            Specification<Card> spec = (r, q, cb) -> {
-                var own = cb.equal(r.get("user").get("id"), owner());
-                if (keyword == null || keyword.isBlank()) return own;
-                var title = cb.like(cb.lower(r.get("title")), like(keyword), '\\');
-                try { return cb.and(own, cb.or(title, cb.equal(r.get("id"), Long.parseLong(keyword.trim())))); }
-                catch (NumberFormatException ignored) { return cb.and(own, title); }
-            };
-            return page(cards.findAll(spec, paging(page, size).withSort(Sort.by(Sort.Direction.DESC, "id"))), c -> card(null, c));
-        }
-        if ("RECORD".equals(kind)) {
-            if (experimentId == null) fail(HttpStatus.BAD_REQUEST, "探索紀錄來源需要指定實驗主題");
-            experiments.findByIdAndUserId(experimentId, owner()).orElseThrow(this::missing);
-            return page(experimentRecords.findByExperimentIdAndExperimentUserId(experimentId, owner(),
-                    paging(page, size).withSort(Sort.by(Sort.Direction.DESC, "recordedOn", "id"))), record -> record(null, record));
-        }
-        fail(HttpStatus.BAD_REQUEST, "作品參考素材僅接受卡片");
-        return null;
+        if ("CARD".equals(kind)) fail(HttpStatus.GONE, "收藏卡片選取已退場，請新增素材網址");
+        if (!"RECORD".equals(kind)) fail(HttpStatus.BAD_REQUEST, "候選僅接受探索紀錄");
+        if (experimentId == null) fail(HttpStatus.BAD_REQUEST, "探索紀錄來源需要指定研究領域");
+        experiments.findByIdAndUserId(experimentId, owner()).orElseThrow(this::missing);
+        Specification<ExperimentRecord> spec = (root, query, cb) -> {
+            var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
+            predicates.add(cb.equal(root.get("experiment").get("id"), experimentId));
+            predicates.add(cb.equal(root.get("experiment").get("user").get("id"), owner()));
+            if (keyword != null && !keyword.isBlank()) {
+                predicates.add(cb.or(cb.like(cb.lower(root.get("title")), like(keyword), '\\'),
+                        cb.like(cb.lower(root.get("content")), like(keyword), '\\')));
+            }
+            return cb.and(predicates.toArray(jakarta.persistence.criteria.Predicate[]::new));
+        };
+        return page(experimentRecords.findAll(spec,
+                paging(page, size).withSort(Sort.by(Sort.Direction.DESC, "recordedOn", "id"))), record -> record(null, record));
     }
-
     @Transactional public Detail link(Long id, Long treasureId) {
         lock(); var w = linkable(id);
         var t = treasureOwned(treasureId);
@@ -207,7 +230,6 @@ public class WorkService {
         lock(); var w = linkable(id);
         var t = treasureService.create(request);
         w.setTreasure(treasures.findById(t.id()).orElseThrow(this::missing));
-        goalActivity.record("TREASURE_ACQUIRED", "treasure:" + t.id(), com.echogallery.goal.GoalData.Kind.WORK, id, java.util.Map.of("treasureId", t.id()));
         return detail(w);
     }
     @Transactional public Detail unlink(Long id) { lock(); var w = active(id); if (w.getTreasure() != null && w.getTreasure().isArchived()) fail(HttpStatus.CONFLICT, "展品已封存，請先還原"); w.setTreasure(null); return detail(w); }
@@ -247,15 +269,11 @@ public class WorkService {
         w.setTitle(r.title().trim()); w.setDescription(r.description()); w.setExperiment(e);
         w.setEditorMode(r.editorMode()); w.setExternalUrl(externalUrl);
     }
-    private SourceView card(Long id, Card c) {
-        String text = java.util.stream.Stream.of(c.getUrl(), c.getCardNote(), c.getContent()).filter(s -> s != null && !s.isBlank()).distinct().collect(java.util.stream.Collectors.joining("\n\n"));
-        return new SourceView(id, c.getId(), null, c.getTitle(), text, null, null, c.isArchived(), null, null);
-    }
     private SourceView record(Long id, ExperimentRecord record) {
         String title = record.getTitle() == null || record.getTitle().isBlank() ? "探索紀錄" : record.getTitle();
         String text = java.util.stream.Stream.of(record.getContent()).filter(value -> value != null && !value.isBlank()).collect(java.util.stream.Collectors.joining("\n\n"));
         var experiment = record.getExperiment();
-        return new SourceView(id, null, record.getId(), title, text, experiment.getId(), experiment.getTitle(), experiment.isArchived(), null, record.getContent());
+        return new SourceView(id, WorkSource.Kind.RECORD, null, record.getId(), title, text, experiment.getId(), experiment.getTitle(), experiment.isArchived(), null, record.getContent());
     }
     private Summary summary(CreativeWork w) { return new Summary(w.getId(), w.getTitle(), w.getDescription(), w.getExperiment() == null ? null : w.getExperiment().getId(), w.getExperiment() == null ? null : w.getExperiment().getTitle(), w.getEditorMode(), w.getStage(), w.getNextStep(), w.isPublished(), w.isArchived(), w.getTreasure() == null ? null : w.getTreasure().getId(), w.getEditedAt(), w.getEditorMode() == CreativeWork.Mode.INTERNAL ? w.getBody().codePointCount(0, w.getBody().length()) : null); }
     private Detail detail(CreativeWork w) { return new Detail(summary(w), w.getBody(), w.getBodyVersion(), w.getIdeas(), w.getIdeasVersion(), w.getManuscript(), w.getManuscriptVersion(), w.getExternalUrl(), w.getFirstCompletedOn(), w.getStageChangedAt(), w.getShareUrl(), w.getSharedOn(), w.getShareNote()); }
@@ -263,7 +281,7 @@ public class WorkService {
     private Treasure treasureOwned(Long id) { return treasures.findByIdAndUserId(id, owner()).orElseThrow(this::missing); }
     private CreativeWork active(Long id) { var w = owned(id); if (w.isArchived()) fail(HttpStatus.CONFLICT, "作品已封存，請先還原"); return w; }
     private Long owner() { var id = SecurityUtil.getCurrentUserId(); if (id == null) fail(HttpStatus.UNAUTHORIZED, "尚未登入"); return id; }
-    private void lock() { lifecycle.lockOwner(owner()); }
+    private void lock() { userLocks.lockOwner(owner()); }
     private ZonedDateTime now() { return ZonedDateTime.now(clock); }
     private ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND, "找不到作品或來源"); }
     private static void fail(HttpStatus status, String message) { throw new ResponseStatusException(status, message); }

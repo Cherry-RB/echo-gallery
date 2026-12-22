@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaterialLinkItem from '../material/MaterialLinkItem.vue'
 import { computed, ref, watch } from 'vue'
 import AppDialog from '../AppDialog.vue'
 import ExpandableText from '../ExpandableText.vue'
@@ -24,7 +25,7 @@ let generation = 0
 
 const validExperimentId = computed(() => Number.isSafeInteger(props.experimentId) && (props.experimentId ?? 0) > 0 ? props.experimentId : undefined)
 const sortedReferences = computed(() => [...references.value].sort((left, right) => {
-  if (referenceSort.value === 'title') return (left.title || left.label || left.url || '').localeCompare(right.title || right.label || right.url || '')
+  if (referenceSort.value === 'title') return (left.label || left.url || '').localeCompare(right.label || right.url || '')
   const direction = referenceSort.value === 'newest' ? -1 : 1
   return direction * (new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime())
 }))
@@ -82,23 +83,18 @@ watch(() => [props.modelValue, props.record?.id, props.experimentId] as const, (
             </div>
           </section>
           <section class="record-section record-references">
-            <h4 class="record-label">參考資料</h4>
-            <p v-if="referencesLoading" class="reader-hint" role="status">正在讀取參考資料…</p>
-            <p v-else-if="referencesError" class="reader-hint" role="alert">無法讀取參考資料。<el-button link type="primary" @click="loadReferences">重試</el-button></p>
-            <el-select v-else-if="references.length > 1" v-model="referenceSort" size="small" class="reference-sort" aria-label="參考資料排序">
+            <h4 class="record-label">素材連結</h4>
+            <p v-if="referencesLoading" class="reader-hint" role="status">正在讀取素材連結…</p>
+            <p v-else-if="referencesError" class="reader-hint" role="alert">無法讀取素材連結。<el-button link type="primary" @click="loadReferences">重試</el-button></p>
+            <el-select v-else-if="references.length > 1" v-model="referenceSort" size="small" class="reference-sort" aria-label="素材連結排序">
               <el-option label="新增日期：新到舊" value="newest" />
               <el-option label="新增日期：舊到新" value="oldest" />
               <el-option label="標題" value="title" />
             </el-select>
             <ul v-if="references.length" class="reference-list">
-              <li v-for="reference in sortedReferences" :key="reference.id">
-                <span class="reference-kind">{{ reference.kind === 'CARD' ? '收藏卡片' : '外部連結' }}</span>
-                <a v-if="reference.url" :href="reference.url" target="_blank" rel="noopener noreferrer">{{ reference.label || reference.url }}</a>
-                <router-link v-else-if="reference.cardId" :to="'/card/' + reference.cardId">{{ reference.title || reference.label || '收藏卡片' }}</router-link>
-                <span v-else>{{ reference.title || reference.label }}</span>
-              </li>
+              <li v-for="reference in sortedReferences" :key="reference.id"><MaterialLinkItem :material="reference" /></li>
             </ul>
-            <span v-else-if="!referencesLoading && !referencesError" class="reader-hint">尚未加入參考資料</span>
+            <span v-else-if="!referencesLoading && !referencesError" class="reader-hint">尚未加入素材連結</span>
           </section>
         </div>
       </section>

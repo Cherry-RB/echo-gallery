@@ -1,4 +1,5 @@
-import type { PageResponse } from './card'
+import type { MaterialLink, MaterialItem } from './material'
+import type { PageResponse } from './common'
 
 export type TreasureRank = 'STONE' | 'BRONZE' | 'SILVER' | 'GOLD'
 export type TrialStatus = 'PLANNED' | 'ATTEMPTED' | 'NOT_PASSED' | 'CANCELLED' | 'PASSED'
@@ -20,7 +21,8 @@ export interface TreasureDetail extends TreasureSummary {
   description: string | null
   artifactUrl: string | null
   nextRank: TreasureRank | null
-  sourceCards: TreasureReference[]
+  materials: MaterialItem[]
+  sourcesVersion: number
   sourceExperiment: TreasureReference | null
   sourceTreasures: TreasureReference[]
   activeTrial: TreasureTrial | null
@@ -33,12 +35,12 @@ export interface TreasureContent {
   artifactUrl: string
   coverImageUrl: string
   acquiredOn: string
-  sourceCardIds: number[]
+  materials: MaterialItem[]
   sourceExperimentId: number | null
   sourceTreasureIds: number[]
 }
 export interface TreasureBasicContent { title: string; description: string; artifactUrl: string; coverImageUrl: string; acquiredOn: string }
-export interface TreasureSources { sourceCardIds: number[]; sourceExperimentId: number | null; sourceTreasureIds: number[]; expectedCardIds: number[]; expectedExperimentId: number | null; expectedTreasureIds: number[] }
+export interface TreasureSources { materials: MaterialItem[]; sourceExperimentId: number | null; sourceTreasureIds: number[]; expectedSourcesVersion: number }
 export interface TreasureTrial {
   id: number
   targetRank: TreasureRank | null
@@ -78,7 +80,8 @@ export interface TreasureYield {
   title: string
   description: string | null
   occurredOn: string
-  relatedCard: TreasureReference | null
+  material: MaterialLink | null
+  version: number
   createdAt: string
   updatedAt: string
 }
@@ -86,7 +89,8 @@ export interface YieldRequest {
   title: string
   description: string
   occurredOn: string
-  relatedCardId: number | null
+  material: MaterialLink | null
+  expectedVersion?: number
 }
 export interface TreasureStats { total: number; stone: number; bronze: number; silver: number; gold: number }
 export interface TreasureGrowth { collectedCount: number; promotedTreasureCount: number; yieldTreasureCount: number; yieldRecordCount: number }

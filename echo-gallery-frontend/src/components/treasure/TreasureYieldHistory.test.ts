@@ -5,7 +5,12 @@ import TreasureYieldHistory from './TreasureYieldHistory.vue'
 
 const api = vi.hoisted(() => ({ yields: vi.fn() }))
 vi.mock('../../utils/api/treasureApi', () => ({ treasureApi: api }))
-const records = Array.from({ length: 4 }, (_, index) => ({ id: index + 1, title: `產出 ${index + 1}`, occurredOn: `2026-10-${15 - index}`, description: `歷程 ${index + 1}`, relatedCard: { id: index + 10, title: `筆記 ${index + 1}` } }))
+const records = Array.from({ length: 4 }, (_, index) => ({
+  id: index + 1, title: '產出 ' + (index + 1), occurredOn: '2026-10-' + (15 - index),
+  description: '歷程 ' + (index + 1),
+  material: { url: 'https://example.com/card/' + (index + 10), label: '筆記 ' + (index + 1), note: null },
+  version: 0,
+}))
 const clients: QueryClient[] = []
 const wrappers: ReturnType<typeof mount>[] = []
 function render(archived = false) {
@@ -28,7 +33,7 @@ describe('產出摘要與完整歷程', () => {
   beforeEach(() => { vi.clearAllMocks(); api.yields.mockResolvedValue({ content: records, totalElements: 4 }) })
   afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); clients.splice(0).forEach(c => c.clear()) })
 
-  it('詳情只預覽三筆，完整歷程能閱讀第四筆及關聯卡片', async () => {
+  it('詳情只預覽三筆，完整歷程能閱讀第四筆及素材連結', async () => {
     const wrapper = render()
     await vi.waitFor(() => expect(wrapper.findAll('.record-entry')).toHaveLength(3))
     expect(wrapper.text()).not.toContain('產出 4')
@@ -36,13 +41,13 @@ describe('產出摘要與完整歷程', () => {
     expect(wrapper.findAll('.latest-label')).toHaveLength(1)
     expect(wrapper.get('.yield-heading h2').text()).toBe('收益・最近 3 筆')
     expect(wrapper.get('.yield-actions .record-count').text()).toBe('4')
-    expect(wrapper.get('.record-entry .related-card').attributes('href')).toBe('/card/10')
+    expect(wrapper.get('.record-entry .material-item a').attributes('href')).toBe('https://example.com/card/10')
     expect(wrapper.get('.record-entry').text()).toContain('過程與帶來的價值')
     const description = wrapper.get('.yield-heading .app-dialog-intro').text()
     await wrapper.get('[aria-label="查看 4 筆收益紀錄"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.findAll('.history-dialog .record-entry')).toHaveLength(4))
     expect(wrapper.get('.history-dialog').text()).toContain('歷程 4')
-    expect(wrapper.get('.history-dialog a').attributes('href')).toBe('/card/10')
+    expect(wrapper.get('.history-dialog a').attributes('href')).toBe('https://example.com/card/10')
     expect(wrapper.find('.history-dialog .summary-copy').exists()).toBe(false)
     expect(wrapper.get('.history-dialog .history-toolbar .app-dialog-intro').text()).toBe(description)
     expect(wrapper.find('.history-dialog .preview-range').exists()).toBe(false)
@@ -82,10 +87,10 @@ describe('產出摘要與完整歷程', () => {
     await vi.waitFor(() => expect(wrapper.findAll('.record-entry')).toHaveLength(Math.min(count, 3)))
     expect(wrapper.get('.yield-heading h2').text()).toBe(count > 3 ? '收益・最近 3 筆' : '收益')
     expect(wrapper.get('.record-count').text()).toBe(String(count))
-    expect(wrapper.findAll('.record-entry .related-card')).toHaveLength(Math.min(count, 3))
+    expect(wrapper.findAll('.record-entry .material-item a')).toHaveLength(Math.min(count, 3))
   })
 
-  it('總數從四筆變為三筆後移除預覽提示，沒有描述也保留關聯卡片', async () => {
+  it('總數從四筆變為三筆後移除預覽提示，沒有描述也保留素材連結', async () => {
     const wrapper = render()
     await vi.waitFor(() => expect(wrapper.find('.preview-range').exists()).toBe(true))
     api.yields.mockResolvedValue({ content: records.slice(0, 3).map(record => ({ ...record, description: '' })), totalElements: 3 })
@@ -93,6 +98,6 @@ describe('產出摘要與完整歷程', () => {
     await vi.waitFor(() => expect(wrapper.get('.record-count').text()).toBe('3'))
     expect(wrapper.find('.preview-range').exists()).toBe(false)
     expect(wrapper.find('.yield-description').exists()).toBe(false)
-    expect(wrapper.findAll('.related-card')).toHaveLength(3)
+    expect(wrapper.findAll('.material-item a')).toHaveLength(3)
   })
 })

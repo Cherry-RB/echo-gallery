@@ -8,12 +8,12 @@ import SelectionSummary from '../ui/SelectionSummary.vue'
 import WorkSourceReadingDialog from './WorkSourceReadingDialog.vue'
 import { useWorkDialogGuard } from '../../composables/useWorkDialogGuard'
 import { workApi } from '../../utils/api/workApi'
-import type { WorkSource } from '../../types/work'
-const props = defineProps<{ modelValue: boolean; workId: number }>()
-const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [] }>()
-const keyword = ref(''), page = ref(1), kind = ref<'CARD' | 'RECORD'>('CARD'), experimentId = ref<number>()
+import type { WorkSource, WorkSources } from '../../types/work'
+const props = defineProps<{ modelValue: boolean; workId: number; expectedVersion: number }>()
+const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [WorkSources] }>()
+const keyword = ref(''), page = ref(1), kind = ref<'RECORD'>('RECORD'), experimentId = ref<number>()
 const selected = reactive(new Map<string, WorkSource>()), reading = ref<WorkSource>()
-const busy = ref(false), error = ref('')
+const busy = ref(false), error = ref(''), expectedVersion = ref(props.expectedVersion)
 const shell = ref<InstanceType<typeof AppDialog>>()
 const draftBaseline = ref<string>()
 const serializeDraft = () => JSON.stringify([...selected.keys()])
@@ -22,8 +22,8 @@ useWorkDialogGuard(shell, () => props.modelValue, () => {
   reading.value = undefined
   return true
 })
-const keyOf = (s: WorkSource) => s.cardId ? `c${s.cardId}` : `r${s.recordId}`
-const metadata = (s: WorkSource) => [s.cardId ? '卡片 #' + s.cardId : '探索紀錄 #' + s.recordId, s.experimentTitle, s.archived ? '已封存' : ''].filter(Boolean).join(' · ')
+const keyOf = (source: WorkSource) => String(source.recordId)
+const metadata = (source: WorkSource) => ['探索紀錄 #' + source.recordId, source.experimentTitle, source.archived ? '已封存' : ''].filter(Boolean).join(' · ')
 function toggle(s: WorkSource) {
   if (busy.value) return
   if (selected.has(keyOf(s))) selected.delete(keyOf(s))
@@ -31,34 +31,35 @@ function toggle(s: WorkSource) {
 }
 const params = computed(() => ({ kind: kind.value, keyword: keyword.value, page: page.value - 1, experimentId: experimentId.value }))
 const experiments = useQuery({ queryKey: ['work-experiment-options'], queryFn: () => workApi.experiments() })
-const query = useQuery({ queryKey: ['work-candidates', params], queryFn: () => workApi.candidates(params.value), enabled: computed(() => kind.value === 'CARD' || experimentId.value != null) })
+const query = useQuery({ queryKey: ['work-candidates', params], queryFn: () => workApi.candidates(params.value), enabled: computed(() => props.modelValue && experimentId.value != null) })
 watch(keyword, () => { page.value = 1 })
 watch(kind, () => { page.value = 1; keyword.value = '' })
 watch(() => props.modelValue, async visible => {
   if (!visible) return
+  expectedVersion.value = props.expectedVersion
   await nextTick()
   if (props.modelValue) draftBaseline.value = serializeDraft()
 }, { immediate: true })
 async function save() {
   if (busy.value || !selected.size) return
   busy.value = true; error.value = ''
-  try { await workApi.addSources(props.workId, [...selected.values()]); emit('saved'); emit('update:modelValue', false) }
+  try {
+    const result = await workApi.addSources(props.workId, [...selected.values()].map(source => ({ kind: 'RECORD' as const, recordId: source.recordId! })), expectedVersion.value)
+    emit('saved', result); emit('update:modelValue', false)
+  }
   catch { error.value = '無法加入素材，選取內容已保留。' } finally { busy.value = false }
 }
 </script>
 <template>
-  <AppDialog v-if="!reading" ref="shell" :model-value="modelValue" title="加入參考素材" pattern="picker" width="min(980px, calc(100vw - 32px))" :draft="[...selected.keys()]" :draft-baseline="draftBaseline" :busy="busy" scroll-body @update:model-value="emit('update:modelValue', $event)">
+  <AppDialog v-if="!reading" ref="shell" :model-value="modelValue" title="加入探索紀錄" pattern="picker" width="min(980px, calc(100vw - 32px))" :draft="[...selected.keys()]" :draft-baseline="draftBaseline" :busy="busy" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <div>
       <PickerWorkspace>
-      <el-radio-group v-model="kind" :disabled="busy" aria-label="來源類型">
-        <el-radio-button value="CARD">收藏卡片</el-radio-button>
-        <el-radio-button value="RECORD">探索紀錄</el-radio-button>
-      </el-radio-group>
+
       <el-select v-if="kind === 'RECORD'" v-model="experimentId" class="experiment-filter" clearable filterable placeholder="選擇實驗主題" :disabled="busy || experiments.isPending.value">
         <el-option v-for="experiment in experiments.data.value" :key="experiment.id" :value="experiment.id" :label="`${experiment.title}${experiment.archived ? '（已封存）' : ''}`" />
       </el-select>
-      <div class="source-search"><el-input v-model="keyword" :disabled="busy" placeholder="搜尋卡片標題或 ID" clearable aria-label="搜尋卡片素材" /></div>
-      <p class="source-rule">探索內容請先整理成卡片，再加入作品作為參考。</p>
+      <div class="source-search"><el-input v-model="keyword" :disabled="busy" placeholder="搜尋探索紀錄" clearable aria-label="搜尋探索紀錄" /></div>
+      <p class="source-rule">探索紀錄會成為作品參考，原文不會貼入作品正文。</p>
       <p class="source-rule">已選 {{ selected.size }} 筆。可跨搜尋與分頁選取，最多 100 筆；原始內容不會貼入正文。</p>
       <div class="picker-results">
       <p v-if="query.isPending.value">正在搜尋…</p>

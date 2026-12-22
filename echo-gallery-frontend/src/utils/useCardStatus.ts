@@ -90,10 +90,8 @@ export const useCardStatus = () => {
             cards.filter(card => String(card.id) !== String(id))));
     };
     const invalidateCardRelations = () => {
-        // 封存或刪除會改變來源可用性、數量與目標納入結果，刷新已存在的相關查詢。
-        for (const key of ['cards', 'tags', 'sidebar', 'overview', 'goals', 'experiments', 'experiment',
-            'experiment-thread-summaries', 'experiment-thread', 'card-exploration-threads',
-            'works', 'work-candidates', 'treasures', 'issues', 'issue', 'issueCards']) {
+        // 收藏操作只更新收藏區的快取；素材網址不隨卡片狀態連動。
+        for (const key of ['cards', 'tags', 'sidebar', 'card-theme-boards']) {
             void queryClient.invalidateQueries({ queryKey: [key] });
         }
     };
@@ -159,6 +157,7 @@ export const useCardStatus = () => {
         },
         // 後端成功後執行
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             // 後端成功後，用後端精準的最新 DTO (含排序好的 tags、精準互動時間) 覆蓋
             updateLocalCache(variables.id, updatedCard);
             queryClient.invalidateQueries({ queryKey: ['cards'] });
@@ -191,6 +190,7 @@ export const useCardStatus = () => {
         },
         // 【後端成功後執行】
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             // DTO 覆蓋快取
             updateLocalCache(variables.id, updatedCard);
             invalidateCardRelations();
@@ -214,10 +214,10 @@ export const useCardStatus = () => {
             return snapshot;
         },
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             updateLocalCache(variables.id, updatedCard);
             queryClient.invalidateQueries({ queryKey: ['cards'] });
             queryClient.invalidateQueries({ queryKey: ['sidebar'] });
-            queryClient.invalidateQueries({ queryKey: ['issueCards'] });
             ElMessage.success('卡片回流已暫停');
         },
         onError: (err, variables, context) => handleMutationError(err, variables.id, context)
@@ -228,10 +228,10 @@ export const useCardStatus = () => {
             cardApi.resumeCard(id, intervalDays),
         onMutate: async ({ id }) => prepareSnapshot(id),
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             updateLocalCache(variables.id, updatedCard);
             queryClient.invalidateQueries({ queryKey: ['cards'] });
             queryClient.invalidateQueries({ queryKey: ['sidebar'] });
-            queryClient.invalidateQueries({ queryKey: ['issueCards'] });
             ElMessage.success(`已恢復每 ${updatedCard.intervalDays} 天回流`);
         },
         onError: (err, variables, context) => handleMutationError(err, variables.id, context)
@@ -251,6 +251,7 @@ export const useCardStatus = () => {
             return snapshot;
         },
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             updateLocalCache(variables.id, updatedCard);
             if (variables.deferCurrentOccurrence) {
                 queryClient.setQueryData<TodayBatchResponse>(todayBatchQueryKey, old =>
@@ -258,7 +259,6 @@ export const useCardStatus = () => {
             }
             queryClient.invalidateQueries({ queryKey: ['cards'] });
             queryClient.invalidateQueries({ queryKey: ['sidebar'] });
-            queryClient.invalidateQueries({ queryKey: ['issueCards'] });
             ElMessage.success(variables.deferCurrentOccurrence
                 ? `已稍後再看，將於 ${updatedCard.intervalDays} 天後回流`
                 : `已調整為每 ${updatedCard.intervalDays} 天回流`);
@@ -284,6 +284,7 @@ export const useCardStatus = () => {
         },
         // 【後端成功後執行】
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             // Today 已在 onMutate 移除；其他看板依各自條件重新查詢。
             queryClient.setQueryData(cardDetailQueryKey(variables.id), updatedCard);
             queryClient.invalidateQueries({ queryKey: ['cards', 'snoozed'] });
@@ -320,6 +321,7 @@ export const useCardStatus = () => {
         },
         // 【後端成功後執行】
         onSuccess: (updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             updateLocalCache(variables.id, updatedCard);
             queryClient.setQueryData(cardDetailQueryKey(variables.id), updatedCard);
             // 通知右側側邊欄過期，觸發自動重撈
@@ -336,6 +338,7 @@ export const useCardStatus = () => {
         mutationFn: cardApi.createCard,
         // 後端成功建立卡片後執行
         onSuccess: () => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             ElMessage.success('卡片已建立，留待日後重逢。');
 
             // 🌟 自動刷新右側側邊欄（統計、標籤排行）
@@ -360,6 +363,7 @@ export const useCardStatus = () => {
         mutationFn: ({ id, data }: { id: string | number; data: UpdateCardRequest }) => cardApi.updateCard(id, data),
         // 後端成功修改卡片後執行
         onSuccess: (_updatedCard, variables) => {
+            void queryClient.invalidateQueries({ queryKey: ['collection'] });
             ElMessage.success('卡片變更已儲存');
 
             // 🌟 讓當前這張卡片的詳細資料快取失效，觸發 Detail 頁面自動重撈
@@ -392,6 +396,7 @@ export const useCardStatus = () => {
       },
 
       onSuccess: (_, variables) => {
+          void queryClient.invalidateQueries({ queryKey: ['collection'] });
           // 移除詳細頁快取
           queryClient.removeQueries({ queryKey: cardDetailQueryKey(variables.id) });
           invalidateCardRelations();

@@ -3,7 +3,7 @@ package com.echogallery.experiment;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 

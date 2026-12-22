@@ -6,7 +6,7 @@ import WorkInfoFields, { WORK_FORM_WIDTH } from './WorkInfoFields.vue'
 import { useWorkDialogGuard } from '../../composables/useWorkDialogGuard'
 import { workApi } from '../../utils/api/workApi'
 import type { WorkDetail, WorkInfo } from '../../types/work'
-const props = defineProps<{ modelValue: boolean; work?: WorkDetail; experimentId?: number; source?: { cardId?: number; recordId?: number } }>()
+const props = defineProps<{ modelValue: boolean; work?: WorkDetail; experimentId?: number; source?: { kind: 'RECORD'; recordId: number } }>()
 const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [WorkDetail] }>()
 const form = reactive<WorkInfo>({ title: '', description: '', experimentId: null, editorMode: 'INTERNAL', externalUrl: '' })
 const saving = ref(false), error = ref('')

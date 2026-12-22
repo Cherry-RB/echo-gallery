@@ -1,16 +1,13 @@
 <script setup lang="ts">
 
-import { computed, defineAsyncComponent, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { Link, Star, StarFilled, MoreFilled } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { useCardStatus } from '../utils/useCardStatus';
 import type { CardDto } from '../types/card';
 import { getBoardCapabilities, type BoardType } from '../types/board';
 import RecurrenceIntervalPicker from './RecurrenceIntervalPicker.vue';
-import GoalBadge from './goal/GoalBadge.vue'
 
-const AddCardToIssueDialog = defineAsyncComponent(() => import('./issue/AddCardToIssueDialog.vue'));
-const AddCardToExperimentDialog = defineAsyncComponent(() => import('./experiment/AddCardToExperimentDialog.vue'));
 
 const props = defineProps<{
   data: CardDto;
@@ -18,8 +15,6 @@ const props = defineProps<{
 }>();
 
 const capabilities = computed(() => getBoardCapabilities(props.boardType));
-const addIssueDialogVisible = ref(false);
-const addExperimentDialogVisible = ref(false);
 const recurrencePopoverVisible = ref(false);
 
 const emit = defineEmits<{
@@ -230,7 +225,7 @@ const deleteCard = async () => {
       <div class="card-header">
         <!-- 標題 -->
         <h4 class="title-text">{{ data.title }}</h4>
-        <GoalBadge kind="CARD" :id="Number(data.id)" />
+
       </div>
       <div v-if="data.url" class="card-source-row">
         <el-button
@@ -334,12 +329,8 @@ const deleteCard = async () => {
     <el-icon :size="16" class="rotate-icon" @click.stop><MoreFilled /></el-icon>
     <template #dropdown>
       <el-dropdown-menu>
-        <el-dropdown-item v-if="!data.isArchived" @click.stop="addExperimentDialogVisible = true">
-          加入探索線
-        </el-dropdown-item>
-        <el-dropdown-item v-if="!data.isArchived" @click.stop="addIssueDialogVisible = true">
-          加入議題
-        </el-dropdown-item>
+
+
         <!-- <el-dropdown-item @click="goToDetail()">編輯</el-dropdown-item> -->
         <el-dropdown-item v-if="!isMuted && capabilities.canSnooze && boardType !== 'today' && boardType !== 'snoozed' && !isRecurrencePaused" @click.stop="triggerSnooze">
           稍後再看
@@ -371,16 +362,8 @@ const deleteCard = async () => {
     <!-- <template #footer>
     </template> -->
   </el-card>
-  <AddCardToIssueDialog
-    v-if="addIssueDialogVisible"
-    v-model="addIssueDialogVisible"
-    :card-id="data.id"
-  />
-  <AddCardToExperimentDialog
-    v-if="addExperimentDialogVisible"
-    v-model="addExperimentDialogVisible"
-    :card-id="data.id"
-  />
+
+
 </template>
 
 <style scoped>

@@ -17,16 +17,11 @@ const shell = ref<InstanceType<typeof AppDialog>>()
 const mode = ref<'new' | 'existing'>('new'), keyword = ref(''), page = ref(1)
 const selectedWorkId = ref<number>(), busy = ref(false), error = ref(''), draftBaseline = ref<string>()
 const form = reactive<WorkInfo>({ title: '', description: '', editorMode: 'INTERNAL', experimentId: null, externalUrl: '' })
-const cardIds = computed(() => [...new Set(workUseTarget.value?.cardIds ?? [])])
 const recordIds = computed(() => [...new Set(workUseTarget.value?.recordIds ?? [])])
 const sourceIntro = computed(() => {
   const target = workUseTarget.value
-  if (recordIds.value.length) {
     const source = target?.recordTitle || (recordIds.value.length === 1 ? `#${recordIds.value[0]}` : `${recordIds.value.length} 筆探索紀錄`)
     return `來源探索紀錄：${source}。探索紀錄會加入參考素材，正文可獨立撰寫。`
-  }
-  const source = target?.cardTitle || (cardIds.value.length === 1 ? `#${cardIds.value[0]}` : `${cardIds.value.length} 張卡片`)
-  return `來源卡片：${source}。卡片會加入參考素材，正文可獨立撰寫。`
 })
 const params = computed(() => ({ keyword: keyword.value, page: page.value - 1 }))
 const experiments = useQuery({
@@ -39,6 +34,7 @@ const works = useQuery({
   queryFn: () => workApi.list(params.value),
   enabled: computed(() => !!workUseTarget.value && mode.value === 'existing'),
 })
+const sourceState = useQuery({ queryKey: computed(() => ['work-sources', selectedWorkId.value]), queryFn: () => workApi.sources(selectedWorkId.value!), enabled: computed(() => !!workUseTarget.value && mode.value === 'existing' && selectedWorkId.value != null), refetchOnWindowFocus: false })
 useWorkDialogGuard(shell, () => !!workUseTarget.value)
 onBeforeUnmount(() => { workUseTarget.value = undefined })
 watch(workUseTarget, target => {
@@ -50,14 +46,17 @@ watch(workUseTarget, target => {
 }, { immediate: true })
 watch(keyword, () => { page.value = 1 })
 async function save() {
-  if (busy.value || (!cardIds.value.length && !recordIds.value.length)) return
+  if (busy.value || !recordIds.value.length) return
   if (mode.value === 'new' && !form.title.trim()) { error.value = '請填寫作品名稱。'; return }
   if (mode.value === 'existing' && !selectedWorkId.value) { error.value = '請選擇要加入的作品。'; return }
   busy.value = true; error.value = ''
   try {
-    const sources = [...cardIds.value.map(cardId => ({ cardId })), ...recordIds.value.map(recordId => ({ recordId }))]
+    const sources = recordIds.value.map(recordId => ({ kind: 'RECORD' as const, recordId }))
     const id = mode.value === 'new' ? (await workApi.create({ ...form, sources })).work.id : selectedWorkId.value!
-    if (mode.value === 'existing') await workApi.addSources(id, sources)
+    if (mode.value === 'existing') {
+      if (!sourceState.data.value) throw new Error('無法取得作品來源版本，請重新選擇作品。')
+      await workApi.addSources(id, sources, sourceState.data.value.version)
+    }
     await client.invalidateQueries({ queryKey: ['works'] })
     workUseTarget.value = undefined
     void router.push('/works/' + id)
@@ -81,7 +80,7 @@ async function save() {
       <el-pagination v-if="(works.data.value?.totalPages ?? 0) > 1" v-model:current-page="page" :disabled="busy" :page-size="20" :total="works.data.value?.totalElements ?? 0" layout="prev, pager, next" />
     </section>
     <el-alert v-if="error" :title="error" type="error" :closable="false" />
-    <template #footer="{ requestClose }"><el-button :disabled="busy" @click="requestClose">取消</el-button><el-button type="primary" :loading="busy" :disabled="(!cardIds.length && !recordIds.length) || (mode === 'existing' && !selectedWorkId)" @click="save">{{ mode === 'new' ? '建立並開始' : '加入作品' }}</el-button></template>
+    <template #footer="{ requestClose }"><el-button :disabled="busy" @click="requestClose">取消</el-button><el-button type="primary" :loading="busy" :disabled="!recordIds.length || (mode === 'existing' && (!selectedWorkId || !sourceState.data.value || sourceState.isFetching.value))" @click="save">{{ mode === 'new' ? '建立並開始' : '加入作品' }}</el-button></template>
   </AppDialog>
 </template>
 <style scoped>

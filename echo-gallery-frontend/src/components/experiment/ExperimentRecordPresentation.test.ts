@@ -190,22 +190,20 @@ describe('探索紀錄的閱讀與輸入', () => {
       referencesLoading: false,
       references: [{
         id: 4,
-        kind: 'CARD',
-        cardId: 12,
-        title: '三國演義第 60 回',
-        url: null,
+        url: 'https://example.com/card/12',
+        note: null,
         label: null,
         createdAt: '2026-11-21T01:00:00Z',
       }],
     })
     await flushPromises()
 
-    expect(wrapper.get('.reference-card-title').text()).toBe('三國演義第 60 回')
+    expect(wrapper.get<HTMLInputElement>('.material-fields input').element.value).toBe('https://example.com/card/12')
     expect(wrapper.getComponent(AppDialog).props('draftReady')).toBe(true)
     expect(save().attributes('disabled')).toBeUndefined()
     await save().trigger('click')
     expect(wrapper.emitted('save')![0]![0]).toMatchObject({
-      references: [{ kind: 'CARD', cardId: 12, url: null, label: null }],
+      references: [{ id: 4, url: 'https://example.com/card/12', label: null, note: null }],
     })
   })
 

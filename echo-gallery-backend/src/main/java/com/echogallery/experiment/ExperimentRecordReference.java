@@ -2,12 +2,9 @@ package com.echogallery.experiment;
 
 import java.time.ZonedDateTime;
 
-import com.echogallery.card.Card;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -21,15 +18,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/** 探索紀錄附帶的收藏卡片或外部連結。 */
+/** 探索紀錄自己的素材連結，不再讀取收藏資料。 */
 @Entity
 @Table(name = "experiment_record_references")
 @Getter
 @Setter
 @NoArgsConstructor
 public class ExperimentRecordReference {
-    public enum Kind { CARD, URL }
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -39,20 +34,14 @@ public class ExperimentRecordReference {
     @OnDelete(action = OnDeleteAction.CASCADE)
     private ExperimentRecord record;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private Kind kind;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "card_id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private Card card;
-
-    @Column(length = 2048)
+    @Column(nullable = false, length = 2048)
     private String url;
 
     @Column(length = 255)
     private String label;
+
+    @Column(length = 2000)
+    private String note;
 
     @Column(name = "created_at", nullable = false)
     private ZonedDateTime createdAt;

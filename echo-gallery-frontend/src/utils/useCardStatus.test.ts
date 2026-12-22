@@ -154,11 +154,11 @@ describe('卡片操作共用快取格式與詳情 ID', () => {
     } finally { wrapper.unmount(); queryClient.clear() }
   })
 
-  it.each(['archive', 'restore', 'delete'] as const)('%s 成功後讓來源與所有相關列表重新查核', async action => {
+  it.each(['archive', 'restore', 'delete'] as const)('%s 成功後只讓收藏列表與回流統計重新查核', async action => {
     const { queryClient, status, wrapper } = setup()
-    const keys = [['cards', 'all'], ['cards', 'archived'], ['tags', 'center'], ['overview', 'current'],
-      ['experiment', 1], ['experiment-thread-summaries', 1], ['experiment-thread', 1, 3],
-      ['works', 'sources', 1], ['work-candidates'], ['goals', 'owner', 'sources', 1], ['treasures', 1]]
+    const keys = [['cards', 'all'], ['cards', 'archived'], ['tags', 'center'], ['card-theme-boards'], ['collection', 'card-return']]
+    const independentKeys = [['overview', 'current'], ['experiment', 1], ['works', 'sources', 1], ['treasures', 1]]
+    independentKeys.forEach(key => queryClient.setQueryData(key, { content: [] }))
     keys.forEach(key => queryClient.setQueryData(key, { content: [] }))
     const updated = { ...card('1'), isArchived: action === 'archive' }
     try {
@@ -172,7 +172,35 @@ describe('卡片操作共用快取格式與詳情 ID', () => {
         expect(cardApi.toggleArchive).toHaveBeenCalledWith(1, { archivedStatus: action === 'archive' })
       }
       keys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(true))
+      independentKeys.forEach(key => expect(queryClient.getQueryState(key)?.isInvalidated, JSON.stringify(key)).toBe(false))
       expect(ElMessage.error).not.toHaveBeenCalled()
+    } finally { wrapper.unmount(); queryClient.clear() }
+  })
+
+  it.each(['pause', 'resume', 'recurrence', 'snooze'] as const)('%s 排程成功後刷新收藏回流狀態，保留探索快取', async action => {
+    const { queryClient, status, wrapper } = setup()
+    queryClient.setQueryData(['collection', 'card-return'], { state: {} })
+    queryClient.setQueryData(['overview', 'current'], { experimentCount: 1 })
+    queryClient.setQueryData(['issueCards'], { retired: true })
+    const updated = card('1')
+    try {
+      if (action === 'pause') {
+        vi.mocked(cardApi.pauseCard).mockResolvedValue(updated)
+        status.handlePauseCard({ id: 1 })
+      } else if (action === 'resume') {
+        vi.mocked(cardApi.resumeCard).mockResolvedValue(updated)
+        status.handleResumeCard({ id: 1, intervalDays: 10 })
+      } else if (action === 'recurrence') {
+        vi.mocked(cardApi.updateRecurrence).mockResolvedValue(updated)
+        status.handleUpdateRecurrence({ id: 1, intervalDays: 10 })
+      } else {
+        vi.mocked(cardApi.snoozeCard).mockResolvedValue(updated)
+        status.handleSnoozeCard({ id: 1, nextIntervalDays: 10 })
+      }
+      await flushPromises()
+      expect(queryClient.getQueryState(['collection', 'card-return'])?.isInvalidated).toBe(true)
+      expect(queryClient.getQueryState(['overview', 'current'])?.isInvalidated).toBe(false)
+      expect(queryClient.getQueryState(['issueCards'])?.isInvalidated).toBe(false)
     } finally { wrapper.unmount(); queryClient.clear() }
   })
 })

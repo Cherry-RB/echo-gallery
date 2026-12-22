@@ -18,6 +18,8 @@ public class ExperimentOrganizationService {
     private final ExperimentRecordRepository records;
     private final ExperimentTopicRepository topics;
     private final ExperimentRecordTopicRepository recordTopics;
+    private final com.echogallery.user.UserLockService userLocks;
+    private final java.time.Clock clock;
 
     @Transactional(readOnly = true)
     public List<ExperimentOrganizationResponses.Topic> topics(Long experimentId) {
@@ -82,12 +84,18 @@ public class ExperimentOrganizationService {
 
     @Transactional
     public List<ExperimentOrganizationResponses.Topic> setRecordTopics(Long experimentId, Long recordId, ExperimentOrganizationRequests.RecordTopics request) {
-        ownedRecord(experimentId, recordId);
+        userLocks.lockOwner(owner());
+        var record = records.lockOwned(recordId, experimentId, owner()).orElseThrow(this::missing);
+        if (request.expectedVersion() == null || request.expectedVersion() != record.getVersion()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "探索紀錄已有更新，請保留草稿並重新載入");
+        }
         Set<Long> ids = Set.copyOf(request.topicIds());
         var selected = ids.stream().map(id -> ownedTopic(experimentId, id)).toList();
+        record.touch(java.time.ZonedDateTime.now(clock));
         recordTopics.deleteByRecordId(recordId);
         recordTopics.flush();
-        selected.forEach(topic -> recordTopics.save(new ExperimentRecordTopic(owned(experimentId), ownedRecord(experimentId, recordId), topic)));
+        selected.forEach(topic -> recordTopics.save(new ExperimentRecordTopic(record.getExperiment(), record, topic)));
+        records.flush();
         return selected.stream().map(ExperimentOrganizationResponses.Topic::from).toList();
     }
 

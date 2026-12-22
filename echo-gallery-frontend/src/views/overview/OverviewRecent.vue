@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaterialLinkItem from '../../components/material/MaterialLinkItem.vue'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
@@ -6,7 +7,6 @@ import { InfoFilled } from '@element-plus/icons-vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
 import OverviewNavigation from '../../components/overview/OverviewNavigation.vue'
-import GoalBadge from '../../components/goal/GoalBadge.vue'
 import { overviewApi } from '../../utils/api/overviewApi'
 import type { OverviewPeriodDays } from '../../types/overview'
 import { eventKinds, ranks } from '../../utils/treasure'
@@ -19,7 +19,6 @@ const { data: overview, isLoading, isError, refetch } = useQuery({
 })
 
 const period = computed(() => overview.value?.period ?? {
-  flow: { reengagedCardCount: 0, reviewedCardCount: 0 },
   treasureGrowth: { collectedCount: 0, promotedTreasureCount: 0, yieldTreasureCount: 0, yieldRecordCount: 0 },
   recentTreasureYields: [],
   recentTreasureProgress: [],
@@ -35,22 +34,21 @@ const treasureSections = computed(() => [
 ])
 
 const periodFigures = computed(() => [
-  { key: 'reengaged', value: period.value.flow.reengagedCardCount, unit: '張', label: '故物重逢', description: `其中 ${period.value.flow.reviewedCardCount} 張完成回顧`, explanation: '建立於這段時間之前，且在這段時間重新被閱讀或加入探索線的卡片。不是越高越好。' },
+  { key: 'materials', value: period.value.activities.find(item => item.key === 'experiment-material')?.value ?? 0, unit: '筆', label: '新增素材連結', description: '近期加入探索紀錄的素材', explanation: '來源不限收藏卡片；修改既有素材的備註不算新增。' },
   { key: 'treasure-yield', value: period.value.treasureGrowth.yieldTreasureCount, unit: '件', label: '展品再現價值', description: `留下 ${period.value.treasureGrowth.yieldRecordCount} 筆收益`, explanation: '以實際發生日期計算。相同成果的多筆收益仍為一件展品；設定挑戰不算產出，也不代表已取得收入。' },
 ])
 
 const activityDefinitions = {
-  created: '新增卡片', offered: '今日回流再次出現', reviewed: '完成回顧', 'experiment-material': '加入探索材料', 'exploration-record': '留下探索發現', 'treasure-collected': '展品入藏', 'treasure-promoted': '曾晉級的展品', 'treasure-yield': '展品收益',
+  'experiment-material': '新增素材連結', 'exploration-record': '留下探索發現', 'treasure-collected': '展品入藏', 'treasure-promoted': '曾晉級的展品', 'treasure-yield': '展品收益',
 } as const
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric' }).format(new Date(value))
-const openCard = (cardId: number) => router.push({ name: 'CardDetail', params: { id: cardId }, query: { from: 'overview' } })
 const openExperiment = (experimentId: number) => router.push({ name: 'ExperimentDetail', params: { id: experimentId } })
 </script>
 
 <template>
   <section class="overview-page app-page app-page--workspace">
-    <PageHeader title="近期回顧" description="時日流轉，有些舊物再次派上用場，有些嘗試終於長出新枝。看看這段旅程留下了什麼。">
+    <PageHeader title="近期回顧" description="回看近期的探索紀錄、素材與展品成果。">
       <template #actions><OverviewNavigation /></template>
     </PageHeader>
 
@@ -78,12 +76,12 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
 
         <div class="content-grid content-grid--single">
           <section class="content-panel" aria-labelledby="overview-materials-title">
-            <div class="section-title-row"><div><span class="section-eyebrow">材料聚集</span><h2 id="overview-materials-title">新到手的探索材料</h2></div><el-tooltip content="這些是近期加入探索線的材料。" placement="top"><el-icon class="info-icon"><InfoFilled /></el-icon></el-tooltip></div>
+            <div class="section-title-row"><div><span class="section-eyebrow">材料聚集</span><h2 id="overview-materials-title">新增素材連結</h2></div><el-tooltip content="這些是近期加入探索紀錄的素材連結。" placement="top"><el-icon class="info-icon"><InfoFilled /></el-icon></el-tooltip></div>
             <div v-if="period.recentExperimentMaterials.length" class="content-list">
-              <article v-for="material in period.recentExperimentMaterials.slice(0, 3)" :key="`${material.experimentId}-${material.cardId}`" class="content-card">
-                <span class="content-card-date">{{ formatDate(material.addedAt) }} · {{ material.sourceKind === 'EXPLORATION' ? '探索整理' : '放入材料' }}</span>
-                <div class="content-card-title-row"><button type="button" class="content-card-main" @click="openCard(material.cardId)"><h3>{{ material.title }}</h3></button><GoalBadge kind="CARD" :id="material.cardId" /></div>
-                <div class="content-card-meta"><button type="button" class="context-link" @click="openExperiment(material.experimentId)">{{ material.experimentTitle }}</button></div>
+              <article v-for="material in period.recentExperimentMaterials.slice(0, 3)" :key="material.id" class="content-card">
+                <span class="content-card-date">{{ formatDate(material.addedAt) }} · 素材連結</span>
+                <MaterialLinkItem :material="material" />
+                <button type="button" class="context-link" @click="openExperiment(material.experimentId)">{{ material.experimentTitle }}</button>
               </article>
             </div>
             <p v-else class="empty-copy">這段時間沒有新加入探索線的材料。</p>
@@ -98,7 +96,7 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
             <div v-if="section.events.length" class="content-list">
               <article v-for="(event, index) in section.events" :key="`${event.kind}-${event.treasureId}-${event.eventAt}-${index}`" class="content-card">
                 <span class="content-card-date"><time :datetime="event.eventAt">{{ formatDate(event.eventAt) }}</time> · {{ event.rank ? `晉級至${ranks[event.rank]}` : eventKinds[event.kind] }}</span>
-                <div class="content-card-title-row"><router-link :to="`/treasures/${event.treasureId}`" class="content-card-main treasure-record-main"><h3>{{ event.kind === 'COLLECTED' ? event.treasureTitle : event.eventTitle }}</h3></router-link><GoalBadge kind="TREASURE" :id="event.treasureId" /></div>
+                <div class="content-card-title-row"><router-link :to="`/treasures/${event.treasureId}`" class="content-card-main treasure-record-main"><h3>{{ event.kind === 'COLLECTED' ? event.treasureTitle : event.eventTitle }}</h3></router-link></div>
                 <div v-if="event.kind !== 'COLLECTED'" class="content-card-meta"><router-link :to="`/treasures/${event.treasureId}`" class="context-link treasure-record-source">{{ event.treasureTitle }}</router-link></div>
               </article>
             </div>
@@ -118,7 +116,7 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
 .period-section, .content-panel { padding: var(--panel-padding); }
 .period-heading, .section-title-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .period-heading h2, .section-title-row h2 { margin: 4px 0 0; color: var(--el-text-color-primary); font-size: var(--type-section-title); }
-.period-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 18px; }
+.period-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 18px; }
 .period-figure { position: relative; min-width: 0; padding: 3px 20px; border-left: 1px solid var(--el-border-color-lighter); }
 .period-figure:first-child { padding-left: 0; border-left: 0; }
 .period-figure:last-child { padding-right: 0; }
@@ -138,7 +136,6 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
 .content-card-main span, .content-card-date, .content-card p { color: var(--el-text-color-secondary); font-size: var(--type-meta); }
 .content-card-title-row { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
 .content-card-title-row .content-card-main { flex: 1; min-width: 0; }
-.content-card-title-row :deep(.goal-badge-anchor) { flex: 0 0 auto; }
 .content-card-main h3 { margin: 4px 0 0; color: var(--el-text-color-primary); font-size: var(--type-ui); }
 .content-card-main:hover h3, .context-link:hover { color: var(--el-color-primary); }
 .content-card p { margin: 5px 0 0; line-height: var(--leading-ui); }
@@ -160,6 +157,6 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
 .activity-item:nth-child(4n + 1) { padding-left: 0; border-left: 0; }
 .activity-item:nth-child(n + 5) { padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); }
 .activity-item span { display: block; margin-top: 4px; color: var(--el-text-color-secondary); font-size: var(--type-meta); }
-@media (max-width: 900px) { .content-grid { grid-template-columns: minmax(0, 1fr); } .activity-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } .activity-item:nth-child(4n + 1) { padding-left: 14px; border-left: 1px solid var(--el-border-color-lighter); } .activity-item:nth-child(3n + 1) { padding-left: 0; border-left: 0; } .activity-item:nth-child(n + 4) { padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); } }
+@media (max-width: 900px) { .content-grid { grid-template-columns: minmax(0, 1fr); } .activity-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .activity-item:nth-child(4n + 1) { padding-left: 14px; border-left: 1px solid var(--el-border-color-lighter); } .activity-item:nth-child(3n + 1) { padding-left: 0; border-left: 0; } .activity-item:nth-child(n + 4) { padding-top: 16px; border-top: 1px solid var(--el-border-color-lighter); } }
 @media (max-width: 760px) { .period-section, .content-panel { padding: var(--panel-padding); border-radius: var(--panel-radius); } .period-heading, .section-title-row { gap: 12px; } .period-heading { flex-direction: column; } .period-switcher, .period-switcher :deep(.el-radio-button), .period-switcher :deep(.el-radio-button__inner) { width: 100%; } .period-switcher { display: flex; } .period-switcher :deep(.el-radio-button) { flex: 1 1 0; } .period-figures { grid-template-columns: minmax(0, 1fr); gap: 12px; } .period-figure, .period-figure:first-child { padding: 12px 0 0; border-top: 1px solid var(--el-border-color-lighter); border-left: 0; } .period-figure:first-child { padding-top: 0; border-top: 0; } .period-figure .info-icon, .period-figure:last-child .info-icon { right: 0; } .activity-disclosure { padding: 0 var(--panel-padding); border-radius: var(--panel-radius); } .activity-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } .activity-item, .activity-item:nth-child(4n + 1) { padding: 12px 18px 12px 0; border: 0; border-top: 1px solid var(--el-border-color-lighter); } .activity-item:nth-child(-n + 2) { border-top: 0; } .activity-item:nth-child(even) { padding: 12px 0 12px 18px; border-left: 1px solid var(--el-border-color-lighter); } .activity-item:nth-child(odd) { padding-left: 0; border-left: 0; } }
 </style>

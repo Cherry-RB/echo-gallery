@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 
 /** 探索紀錄的新增與更新輸入；標題或內容至少一項由服務統一驗證。 */
@@ -17,7 +18,7 @@ public record ExperimentRecordRequest(
         ExperimentRecordDraft.Highlight highlight,
         @Size(max = 50) List<Long> topicIds,
         Long linkedTaskCardId,
-        @Size(max = 50) List<ExperimentRecordReferenceRequest> references,
+        @Size(max = 50) List<@NotNull @Valid ExperimentRecordReferenceRequest> references,
         UUID requestId,
         Long expectedVersion,
         Long linkedTemplateId,

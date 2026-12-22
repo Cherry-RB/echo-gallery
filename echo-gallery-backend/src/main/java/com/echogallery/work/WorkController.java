@@ -6,7 +6,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.exception.ErrorResponse;
 import com.echogallery.treasure.TreasureRequests;
 
@@ -48,9 +48,10 @@ public class WorkController {
     @PutMapping("/{id}/archive") public WorkService.Detail archive(@PathVariable("id") Long id) { return service.archive(id, true); }
     @PutMapping("/{id}/restore") public WorkService.Detail restore(@PathVariable("id") Long id) { return service.archive(id, false); }
     @DeleteMapping("/{id}") public ResponseEntity<Void> delete(@PathVariable("id") Long id) { service.delete(id); return ResponseEntity.noContent().build(); }
-    @GetMapping("/{id}/sources") public List<WorkService.SourceView> sources(@PathVariable("id") Long id) { return service.sources(id); }
-    @PostMapping("/{id}/sources") public List<WorkService.SourceView> add(@PathVariable("id") Long id, @Valid @RequestBody WorkRequests.Sources r) { return service.addSources(id, r); }
-    @DeleteMapping("/{id}/sources/{sourceId}") public ResponseEntity<Void> remove(@PathVariable("id") Long id, @PathVariable("sourceId") Long sourceId) { service.removeSource(id, sourceId); return ResponseEntity.noContent().build(); }
+    @GetMapping("/{id}/sources") public WorkService.SourceCollection sources(@PathVariable("id") Long id) { return service.sources(id); }
+    @PostMapping("/{id}/sources") public WorkService.SourceCollection add(@PathVariable("id") Long id, @Valid @RequestBody WorkRequests.Sources r) { return service.addSources(id, r); }
+    @PutMapping("/{id}/sources/{sourceId}") public WorkService.SourceCollection material(@PathVariable("id") Long id, @PathVariable("sourceId") Long sourceId, @Valid @RequestBody WorkRequests.Material request) { return service.updateMaterial(id, sourceId, request); }
+    @DeleteMapping("/{id}/sources/{sourceId}") public WorkService.SourceCollection remove(@PathVariable("id") Long id, @PathVariable("sourceId") Long sourceId, @RequestParam("expectedVersion") Long expectedVersion) { return service.removeSource(id, sourceId, expectedVersion); }
     @PutMapping("/{id}/treasure") public WorkService.Detail link(@PathVariable("id") Long id, @Valid @RequestBody WorkRequests.Link r) { return service.link(id, r.treasureId()); }
     @PostMapping("/{id}/treasure") public WorkService.Detail createTreasure(@PathVariable("id") Long id, @Valid @RequestBody TreasureRequests.Content r) { return service.createTreasure(id, r); }
     @DeleteMapping("/{id}/treasure") public WorkService.Detail unlink(@PathVariable("id") Long id) { return service.unlink(id); }

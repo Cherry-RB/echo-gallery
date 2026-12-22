@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import MaterialLinkFields from '../../components/material/MaterialLinkFields.vue'
+import { materialError, normalizeMaterial } from '../../types/material'
 import { computed, reactive, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useRoute, useRouter } from 'vue-router'
@@ -7,7 +9,6 @@ import axios from 'axios'
 import { Plus } from '@element-plus/icons-vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import AppDialog from '../../components/AppDialog.vue'
-import CardPickerDialog from '../../components/CardPickerDialog.vue'
 import ExperimentModuleNav from '../../components/experiment/ExperimentModuleNav.vue'
 import ExperimentRecordEditor from '../../components/experiment/ExperimentRecordEditor.vue'
 import ExperimentTemplateCard from '../../components/experiment/ExperimentTemplateCard.vue'
@@ -19,14 +20,13 @@ import SectionHeader from '../../components/ui/SectionHeader.vue'
 import { experimentApi } from '../../utils/api/experimentApi'
 import { experimentTaskApi } from '../../utils/api/experimentTaskApi'
 import type { ExperimentRecordDto, ExperimentRecordRequest, ExperimentTemplateDto, ExperimentTemplatePreset } from '../../types/experiment'
-import type { CardDto } from '../../types/card'
 
 const props = defineProps<{ experimentId?: number; embedded?: boolean; sectionId?: string }>()
 const router = useRouter(), route = useRoute(), client = useQueryClient()
 const selectedExperiment = ref<number>()
 watch([() => route.query.experiment, () => props.experimentId], ([value, fixedId]) => { const id = fixedId ?? Number(value); selectedExperiment.value = Number.isSafeInteger(id) && id > 0 ? id : undefined }, { immediate: true })
 const archived = ref(false), page = ref(0), keyword = ref('')
-const editVisible = ref(false), editorVisible = ref(false), cardPickerVisible = ref(false)
+const editVisible = ref(false), editorVisible = ref(false)
 const historyVisible = ref(false), historyPage = ref(0), historyTemplate = ref<ExperimentTemplateDto | null>(null)
 const readerVisible = ref(false), readingRecord = ref<ExperimentRecordDto | null>(null)
 const editing = ref<ExperimentTemplateDto | null>(null), recording = ref<ExperimentTemplateDto | null>(null)
@@ -54,7 +54,9 @@ watch([archived, selectedExperiment, keyword], () => { page.value = 0 })
 const openCreate = () => { recording.value = null; editing.value = null; form.experimentId = selectedExperiment.value ?? null; form.method = ''; form.preset = emptyPreset(); editVisible.value = true }
 const openEdit = (item: ExperimentTemplateDto) => { recording.value = null; editing.value = item; form.experimentId = item.experimentId; form.method = item.method; form.preset = JSON.parse(JSON.stringify(item.preset)) as ExperimentTemplatePreset; editVisible.value = true }
 const save = useMutation({ mutationFn: () => {
-  const payload = { experimentId: form.experimentId!, method: form.method.trim(), preset: form.preset }
+  const error = form.preset.references.map(materialError).find(Boolean)
+  if (error) throw new Error(error)
+  const payload = { experimentId: form.experimentId!, method: form.method.trim(), preset: { ...form.preset, references: form.preset.references.map(normalizeMaterial) } }
   return editing.value ? experimentApi.updateTemplate(editing.value.id, { ...payload, expectedVersion: editing.value.version }) : experimentApi.createTemplate(payload)
 }, onSuccess: async () => { editVisible.value = false; await invalidate(); ElMessage.success('試法模板已儲存') }, onError: () => ElMessage.error('無法儲存試法模板，請確認預設資料仍然存在。') })
 const setState = async (item: ExperimentTemplateDto, kind: 'archive' | 'pin', value: boolean) => {
@@ -63,10 +65,6 @@ const setState = async (item: ExperimentTemplateDto, kind: 'archive' | 'pin', va
 const remove = async (item: ExperimentTemplateDto) => {
   try { await ElMessageBox.confirm('刪除後無法復原；已有探索紀錄的試法請改用封存。', '刪除試法模板', { type: 'warning' }) } catch { return }
   try { await experimentApi.deleteTemplate(item.id, item.version); await invalidate() } catch { ElMessage.error('無法刪除試法模板；已有紀錄時請改用封存。') }
-}
-const addCards = (cards: CardDto[]) => {
-  for (const card of cards) if (!form.preset.references.some(ref => ref.kind === 'CARD' && ref.cardId === Number(card.id))) form.preset.references.push({ kind: 'CARD', cardId: Number(card.id) })
-  cardPickerVisible.value = false
 }
 let attempt: { requestId: string; payload: string } | null = null
 const openRecord = (item: ExperimentTemplateDto) => { editing.value = null; recording.value = item; attempt = null; editorVisible.value = true }
@@ -110,12 +108,11 @@ const recordLabel = (record: ExperimentRecordDto) => record.title || record.cont
       <el-form-item label="研究問題"><el-select v-model="form.preset.linkedTaskCardId" clearable filterable :disabled="!form.experimentId || tasks.isError.value"><el-option v-if="staleTask && form.preset.linkedTaskCardId != null" :value="form.preset.linkedTaskCardId" label="已失效的研究問題，請移除" /><el-option v-for="task in tasks.data.value ?? []" :key="task.id" :label="task.title" :value="task.id" /></el-select><p v-if="staleTask && !tasks.isPending.value">研究問題已不存在，請移除或重新選擇。</p></el-form-item>
       <el-form-item label="探索主題"><el-select v-model="form.preset.topicIds" multiple clearable filterable :disabled="!form.experimentId || topics.isError.value"><el-option v-for="id in staleTopics" :key="`stale-${id}`" :value="id" :label="`已失效的探索主題 #${id}，請移除`" /><el-option v-for="topic in topics.data.value ?? []" :key="topic.id" :value="topic.id" :label="topic.name" /></el-select></el-form-item>
       </div><details class="template-advanced"><summary>更多預設設定</summary><div class="advanced-fields"><el-form-item label="標題"><el-input v-model="form.preset.title" maxlength="255" /></el-form-item><el-form-item label="內容（會帶入可編輯草稿）"><el-input v-model="form.preset.content" type="textarea" :rows="3" maxlength="10000" /></el-form-item><el-form-item label="標記"><el-checkbox v-model="form.preset.methodCandidate">方法備選</el-checkbox><el-checkbox v-model="form.preset.understandingNode">理解節點</el-checkbox></el-form-item><el-form-item label="本次亮點"><el-select v-model="form.preset.highlight"><el-option label="一般" value="GENERAL" /><el-option label="有所收穫" value="GAIN" /><el-option label="克服困難" value="CHALLENGE_OVERCOME" /><el-option label="高峰體驗" value="PEAK_EXPERIENCE" /></el-select></el-form-item>
-        <el-form-item label="參考資料"><div class="template-reference-editor"><div v-for="(reference, index) in form.preset.references" :key="index" class="template-reference-row"><span v-if="reference.kind === 'CARD'" class="template-reference-card">收藏卡片 #{{ reference.cardId }}</span><div v-else class="template-reference-url"><el-input v-model="reference.url" placeholder="https://…" aria-label="參考網址" /><el-input v-model="reference.label" placeholder="名稱（選填）" aria-label="參考名稱" /></div><el-button link type="danger" @click="form.preset.references.splice(index, 1)">移除</el-button></div><div class="template-reference-actions"><el-button link type="primary" @click="cardPickerVisible = true">＋收藏卡片</el-button><el-button link type="primary" @click="form.preset.references.push({ kind: 'URL', url: '', label: '' })">＋連結</el-button></div></div></el-form-item>
+        <el-form-item label="素材連結"><div class="template-reference-editor"><div v-for="(_reference, index) in form.preset.references" :key="index" class="template-reference-row"><MaterialLinkFields v-model="form.preset.references[index]!" /><el-button link type="danger" @click="form.preset.references.splice(index, 1)">移除</el-button></div><el-button link type="primary" :disabled="form.preset.references.length >= 50" @click="form.preset.references.push({ url: '', label: '', note: '' })">＋素材連結</el-button></div></el-form-item>
       </div></details></section>
     </el-form>
     <template #footer="{ requestClose }"><el-button @click="requestClose">取消</el-button><el-button type="primary" :loading="save.isPending.value" :disabled="!form.experimentId || !form.method.trim() || topics.isPending.value || tasks.isPending.value || topics.isError.value || tasks.isError.value || staleTopics.length > 0 || staleTask" @click="save.mutate()">儲存</el-button></template>
   </AppDialog>
-  <CardPickerDialog v-model="cardPickerVisible" title="選擇參考卡片" description="選擇要帶入紀錄的收藏卡片。" multiple @confirm-many="addCards" />
   <HistoryDialog v-if="historyVisible && historyTemplate" v-model="historyVisible" title="試法紀錄" :description="`使用「${historyTemplate.method}」留下的探索紀錄。`" width="min(620px, calc(100vw - 32px))">
     <p v-if="history.isPending.value" class="history-state">正在讀取…</p>
     <el-button v-else-if="history.isError.value" @click="history.refetch()">讀取失敗，重試</el-button>

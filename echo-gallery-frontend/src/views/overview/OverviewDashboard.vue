@@ -1,7 +1,5 @@
 <script setup lang="ts">
 import WorkResume from '../../components/work/WorkResume.vue'
-import GoalOverview from '../../components/goal/GoalOverview.vue'
-import GoalBadge from '../../components/goal/GoalBadge.vue'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
@@ -18,7 +16,6 @@ import { ranks, challengeState, nextRankOf, yieldHistoryDescription } from '../.
 import type { TreasureSummary } from '../../types/treasure'
 import { formatDate } from '../../utils/formatDate'
 import { overviewApi } from '../../utils/api/overviewApi'
-import type { OverviewAttentionSignal } from '../../types/overview'
 import type { ExperimentTemplateDto } from '../../types/experiment'
 import { experimentApi } from '../../utils/api/experimentApi'
 import ExperimentTemplateQuickRecord from '../../components/experiment/ExperimentTemplateQuickRecord.vue'
@@ -37,16 +34,11 @@ const { data: overview, isLoading, isError, refetch } = useQuery({
 })
 
 const current = computed(() => overview.value ?? {
-  todayReturnPoolCount: 0,
-  recurringCardCount: 0,
-  pausedCardCount: 0,
-  needsProcessingCardCount: 0,
   activeExperimentCount: 0,
   treasureCount: 0,
   workCount: 0,
   experimentTries: [],
   treasureActions: [],
-  attentionSignals: [],
 })
 const treasureActions = computed(() => current.value.treasureActions)
 const isCurrentTrial = (item: TreasureSummary) => !!item.activeTrial
@@ -54,22 +46,10 @@ const isCurrentTrial = (item: TreasureSummary) => !!item.activeTrial
     && ['PLANNED', 'ATTEMPTED', 'NOT_PASSED'].includes(item.activeTrial.status)
 
 const currentItems = computed(() => [
-  { key: 'today-return', label: '今日回流', value: current.value.todayReturnPoolCount, unit: '張卡片' },
-  { key: 'recurring', label: '回流中', value: current.value.recurringCardCount, unit: '張卡片' },
-  { key: 'paused', label: '暫停中', value: current.value.pausedCardCount, unit: '張卡片' },
-  { key: 'processing', label: '待整理', value: current.value.needsProcessingCardCount, unit: '張卡片' },
   { key: 'experiments', label: '活躍實驗場', value: current.value.activeExperimentCount, unit: '個' },
   { key: 'works', label: '未封存作品', value: current.value.workCount, unit: '件' },
   { key: 'treasures', label: '館藏展品', value: current.value.treasureCount, unit: '件' },
 ])
-
-const attentionItems = computed(() => (current.value.attentionSignals ?? []).map(signal => ({
-  ...signal,
-  title: signal.key === 'processing'
-    ? `${signal.cardCount} 張卡片等待你決定如何處理`
-    : `${signal.cardCount} 張卡片累積多次稍後再看`,
-  actionLabel: signal.key === 'processing' ? '查看待整理卡片' : '查看稍後再看',
-})))
 
 const openExperiment = (experimentId: number) => router.push({ name: 'ExperimentDetail', params: { id: experimentId } })
 const openTreasureTrial = (treasure: TreasureSummary) => {
@@ -84,15 +64,12 @@ const openTreasureHistory = (treasure: TreasureSummary) => {
   selectedTreasure.value = treasure
   treasureHistoryVisible.value = true
 }
-const openCardReturn = () => router.push('/overview/cards')
 const openCurrentItem = (key: string) => {
-  if (key === 'today-return') router.push('/board/today')
-  else if (key === 'experiments') router.push('/experiments')
+  if (key === 'experiments') router.push('/experiments')
   else if (key === 'works') router.push('/works')
   else if (key === 'treasures') router.push('/treasures')
-  else openCardReturn()
+
 }
-const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'processing' ? '□' : '↗'
 </script>
 
 <template>
@@ -103,7 +80,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
 
     <div class="overview-workspace app-workspace app-workspace--edge-to-edge">
       <div class="overview-stack app-stack">
-    <GoalOverview />
+
     <div v-if="pinnedTemplates.isError.value" class="overview-state">
       無法載入釘選的試法模板。<el-button link type="primary" @click="pinnedTemplates.refetch()">重新載入</el-button>
     </div>
@@ -134,7 +111,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
               <el-tooltip :content="experimentTry.experimentTitle" :show-after="400" placement="top" popper-class="content-tooltip">
                 <span>{{ experimentTry.experimentTitle }}</span>
               </el-tooltip>
-            </button><GoalBadge kind="EXPERIMENT" :id="experimentTry.experimentId" />
+            </button>
               <span class="experiment-try-record-action">{{ experimentTry.explorationRecordCount }} 筆紀錄</span>
             </div>
             <button type="button" class="experiment-try-summary" @click="openExperiment(experimentTry.experimentId)">
@@ -150,7 +127,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
     <WorkResume compact hide-empty />
 
     <template v-if="overview && !isLoading && !isError">
-      <div v-if="current.treasureCount > 0 || attentionItems.length" class="action-grid" :class="{ 'action-grid--single': !attentionItems.length || current.treasureCount === 0 }">
+      <div v-if="current.treasureCount > 0" class="action-grid action-grid--single">
         <section v-if="current.treasureCount > 0" class="action-panel" aria-labelledby="overview-treasure-title">
           <SectionHeader id="overview-treasure-title" title="入藏之後" :count="current.treasureCount" eyebrow="展覽館" :description="treasureActions.length ? '最近更新的未封存展品，可回看成果或記錄已發生的收益。' : undefined">
             <template #actions><router-link to="/treasures" class="treasure-gallery-link">查看館藏</router-link></template>
@@ -163,7 +140,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
                   <router-link :to="`/treasures/${item.id}`" class="treasure-action-title">{{ item.title }}</router-link>
                 </div>
                 <div class="treasure-output-controls">
-                  <GoalBadge kind="TREASURE" :id="item.id" />
+
                   <button type="button" class="treasure-yield-trigger" :aria-label="`為${item.title}記錄收益`" @click="openTreasureYield(item)">＋記收益</button>
                   <RecordHistoryTrigger v-if="item.yieldCount > 0" label="收益" :count="item.yieldCount" count-only @click="openTreasureHistory(item)" />
                 </div>
@@ -184,23 +161,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
           </div>
         </section>
 
-        <section v-if="attentionItems.length" class="action-panel attention-panel" aria-labelledby="overview-attention-title">
-          <div class="section-title-row">
-            <div>
-              <span class="section-eyebrow">值得看一眼</span>
-              <h2 id="overview-attention-title">尚待留意的事</h2>
-            </div>
-          </div>
-          <div class="attention-list">
-            <article v-for="item in attentionItems" :key="item.key" class="attention-item">
-              <span aria-hidden="true">{{ attentionSymbol(item.key) }}</span>
-              <div>
-                <h3>{{ item.title }}</h3>
-                <button type="button" @click="openCardReturn">{{ item.actionLabel }}</button>
-              </div>
-            </article>
-          </div>
-        </section>
+
       </div>
 
       <section class="current-strip" aria-labelledby="overview-current-title">
@@ -209,7 +170,6 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
             <span class="section-eyebrow">此刻</span>
             <h2 id="overview-current-title">手中已有的積累</h2>
           </div>
-          <router-link to="/overview/cards">查看卡片與回流</router-link>
         </div>
         <div class="current-stat-list">
           <button
@@ -248,7 +208,7 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
 .section-title-row > a { color: var(--el-color-primary); font-size: var(--type-meta); text-decoration: none; white-space: nowrap; }
 .section-title-row > a:hover { text-decoration: underline; }
 .info-icon { margin-top: 4px; color: var(--el-text-color-placeholder); cursor: help; }
-.current-stat-list { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: 16px; }
+.current-stat-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 16px; }
 .current-stat { min-width: 0; padding: 3px 14px; border: 0; border-left: 1px solid var(--el-border-color-lighter); background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
 .current-stat:first-child { padding-left: 0; border-left: 0; }
 .current-stat:last-child { padding-right: 0; }
@@ -259,7 +219,6 @@ const attentionSymbol = (kind: OverviewAttentionSignal['key']) => kind === 'proc
 .experiment-try-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .experiment-try-item { display: flex; flex-direction: column; align-items: stretch; min-width: 0; padding: 13px 14px; overflow: hidden; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--surface-summary); }
 .experiment-try-title-row { display: flex; align-items: center; gap: var(--space-xs); min-width: 0; }
-.experiment-try-title-row :deep(.goal-badge-anchor) { flex: 0 0 auto; }
 .experiment-try-title, .experiment-try-summary { width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
 .experiment-try-title { flex: 1; }
 .experiment-try-title span { display: block; overflow: hidden; color: var(--el-color-primary); font-size: var(--type-meta); text-overflow: ellipsis; white-space: nowrap; }

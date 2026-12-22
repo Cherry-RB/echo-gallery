@@ -23,25 +23,26 @@ import org.springframework.util.DigestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.echogallery.tag.Tag;
+import com.echogallery.common.PageResponse;
 import com.echogallery.tag.TagRepository;
 import com.echogallery.cardtheme.CardThemeBoardService;
 import com.echogallery.cardtheme.CardThemeBoardTagMode;
 import com.echogallery.user.User;
 import com.echogallery.user.UserRepository;
+import com.echogallery.user.UserLockService;
 import com.echogallery.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor // 自動注入 Repository
 public class CardService {
-    private final com.echogallery.goal.GoalActivityRecorder goalActivity;
 
     private final CardRepository cardRepository;
     private final UserRepository userRepository;
     private final TagRepository tagRepository;
     private final CardThemeBoardService cardThemeBoardService;
     private final Clock clock;
-    private final com.echogallery.treasure.TreasureLifecycle treasureLifecycle;
+    private final UserLockService userLocks;
 
     // 給查詢用:排他上界(今天結束 = 明天開始)
     public ZonedDateTime getStartOfTomorrowTaipei() {
@@ -271,7 +272,7 @@ public class CardService {
 
         // 1. 安全地從安全上下文取得目前登入的 userId（防範前端越權傳參）
         Long currentUserId = SecurityUtil.getCurrentUserId();
-        treasureLifecycle.lockOwner(currentUserId);
+        userLocks.lockOwner(currentUserId);
 
         // 2. 查詢資料庫是否有這張卡片
         Card card = cardRepository.findByIdForUpdate(cardId)
@@ -310,7 +311,7 @@ public class CardService {
             card.setNextShowAt(getStartOfTodayTaipei().plusDays(request.getIntervalDays()));
         }
         card.setArchived(request.getIsArchived());
-        if (contentChanged) goalActivity.contentChanged(card);
+        if (contentChanged) card.setContentUpdatedAt(ZonedDateTime.now(clock));
 
         // 6. 存入資料庫
         // Card savedCard = cardRepository.save(card);
@@ -344,7 +345,7 @@ public class CardService {
 
         // 1. 安全地從安全上下文取得目前登入的 userId（防範前端越權傳參）
         Long userId = SecurityUtil.getCurrentUserId();
-        treasureLifecycle.lockOwner(userId);
+        userLocks.lockOwner(userId);
 
         // 2. 驗證使用者是否存在
         // getReferenceById 取代 findById：延遲載入的代理物件（Proxy），這個代理物件只帶有 ID。當你把它設定給 Card 並儲存時，JPA 只會去抓這個 Proxy 的 ID 寫入 cards.user_id 欄位，全程不會發送查詢 User 的 SQL，直接省掉一次資料庫 I/O
@@ -374,8 +375,6 @@ public class CardService {
 
         // 3. 存入資料庫
         Card savedCard = cardRepository.save(card);
-        goalActivity.record("CARD_CREATED", "card-created:" + savedCard.getId(),
-                com.echogallery.goal.GoalData.Kind.CARD, savedCard.getId(), java.util.Map.of());
 
         // 4. 將結果包裝成 Response DTO 回傳
         return savedCard;
@@ -386,9 +385,10 @@ public class CardService {
 
         // 1. 安全地從安全上下文取得目前登入的 userId（防範前端越權傳參）
         Long currentUserId = SecurityUtil.getCurrentUserId();
+        userLocks.lockOwner(currentUserId);
 
         // 2. 查詢資料庫是否有這張卡片
-        Card card = cardRepository.findById(cardId)
+        Card card = cardRepository.findByIdForUpdate(cardId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "卡片不存在"));
 
         // 3. 核心安全檢查：這張卡片的主人，是目前登入的這名用戶嗎？
@@ -396,8 +396,6 @@ public class CardService {
             // 故意拋出 403 Forbidden！這會直接觸發你前端 Axios 攔截器的 case 403 -> "權限不足，拒絕存取"
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "您無權刪除此卡片");
         }
-
-        treasureLifecycle.detachCard(currentUserId, cardId);
 
         // 先將要回傳的資料轉為 DTO（因為刪除後該物件就不應再被操作）
         CardDetailResponse response = convertToDetailResponse(card);
@@ -666,7 +664,7 @@ public class CardService {
     @Transactional
     public CardDetailResponse readCard(Long cardId) {
         Long currentUserId = SecurityUtil.getCurrentUserId();
-        treasureLifecycle.lockOwner(currentUserId);
+        userLocks.lockOwner(currentUserId);
         Card card = cardRepository.findByIdForUpdate(cardId).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "卡片不存在"));
 
         if (!card.getUser().getId().equals(currentUserId)) {
@@ -684,8 +682,6 @@ public class CardService {
             now = card.getLastOfferedAt();
         }
         card.setOpenCount(card.getOpenCount() + 1);
-        goalActivity.record("TODAY_REVIEWED", "review:" + cardId + ":" + card.getOpenCount(),
-                com.echogallery.goal.GoalData.Kind.CARD, cardId, java.util.Map.of());
         card.setLastOpenAt(now);
         card.setLastInteractionAt(now);
 

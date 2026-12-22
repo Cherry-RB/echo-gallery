@@ -31,7 +31,7 @@ const save = async () => {
   saving.value = true; error.value = ''
   try {
     const basic: TreasureBasicContent = { title: form.title.trim(), description: form.description, artifactUrl: form.artifactUrl, coverImageUrl: form.coverImageUrl, acquiredOn: form.acquiredOn }
-    const result = props.treasure ? await treasureApi.update(props.treasure.id, basic) : await (props.createHandler ?? treasureApi.create)({ ...basic, sourceCardIds: [], sourceExperimentId: props.sourceExperiment?.id ?? null, sourceTreasureIds: [] })
+    const result = props.treasure ? await treasureApi.update(props.treasure.id, basic) : await (props.createHandler ?? treasureApi.create)({ ...basic, materials: [], sourceExperimentId: props.sourceExperiment?.id ?? null, sourceTreasureIds: [] })
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['treasures'] }), queryClient.invalidateQueries({ queryKey: ['overview'] })])
     ElMessage.success(props.treasure ? '展品資料已儲存。' : '已建立展品。')
     emit('saved', result); emit('update:modelValue', false)

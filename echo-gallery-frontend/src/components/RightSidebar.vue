@@ -44,14 +44,8 @@ const { data: hotTags, isLoading: isTagsLoading } = useQuery({
           <span class="stat-label">稍後觀看 &gt; 10</span>
         </div>
 
-        <div class="stat-box">
-          <span class="stat-value">{{ sidebarStats.unfinishedIssues ?? 0 }}</span>
-          <span class="stat-label">未結案議題</span>
-        </div>
-        <div class="stat-box">
-          <span class="stat-value">{{ sidebarStats.totalIssues ?? 0 }}</span>
-          <span class="stat-label">議題總數</span>
-        </div>
+
+
       </div>
     </section>
 

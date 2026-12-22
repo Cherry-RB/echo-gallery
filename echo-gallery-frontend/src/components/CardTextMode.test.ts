@@ -35,7 +35,8 @@ describe('CardTextMode', () => {
     expect(wrapper.text()).toContain('這是留下卡片的原因')
     expect(wrapper.text()).toContain('每 10 天')
     expect(wrapper.text()).toContain('+100 天')
-    expect(wrapper.text()).toContain('加入議題')
+    expect(wrapper.text()).not.toContain('加入議題')
+    expect(wrapper.text()).not.toContain('加入探索')
     expect(wrapper.text()).toContain('暫停回流')
   })
 

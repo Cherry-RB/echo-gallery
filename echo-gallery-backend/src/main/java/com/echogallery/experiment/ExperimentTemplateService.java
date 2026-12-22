@@ -9,8 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import com.echogallery.card.CardRepository;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
@@ -23,8 +22,8 @@ public class ExperimentTemplateService {
     private final ExperimentTopicRepository topics;
     private final ExperimentTaskService tasks;
     private final ExperimentRecordRepository records;
-    private final CardRepository cards;
     private final ObjectMapper json;
+    private final com.echogallery.user.UserLockService userLocks;
 
     @Transactional(readOnly = true)
     public PageResponse<ExperimentTemplateResponse> list(boolean archived, Long experimentId, String keyword, int requestedPage, int requestedSize) {
@@ -38,9 +37,10 @@ public class ExperimentTemplateService {
 
     @Transactional
     public ExperimentTemplateResponse create(ExperimentTemplateRequests.Save request) {
+        userLocks.lockOwner(owner());
         var experiment = experiments.findByIdAndUserId(request.experimentId(), owner()).orElseThrow(this::missing);
         validatePreset(request.preset(), experiment.getId());
-        var saved = templates.save(new ExperimentTemplate(experiment, request.method().strip(), json.writeValueAsString(request.preset())));
+        var saved = templates.save(new ExperimentTemplate(experiment, request.method().strip(), json.writeValueAsString(normalizePreset(request.preset()))));
         return response(saved, 0);
     }
 
@@ -55,7 +55,7 @@ public class ExperimentTemplateService {
         var template = locked(id, request.expectedVersion());
         if (!template.getExperiment().getId().equals(request.experimentId())) throw bad("不可將探索模板移至其他研究領域");
         validatePreset(request.preset(), request.experimentId());
-        template.update(request.method().strip(), json.writeValueAsString(request.preset()));
+        template.update(request.method().strip(), json.writeValueAsString(normalizePreset(request.preset())));
         templates.flush();
         return response(template, records.countByLinkedTemplateId(id));
     }
@@ -78,12 +78,21 @@ public class ExperimentTemplateService {
 
     @Transactional
     public ExperimentTemplate resolveForRecord(Long id, Long experimentId, Long existingId) {
+        userLocks.lockOwner(owner());
         var template = templates.lockOwned(id, owner()).orElseThrow(this::missing);
         if (!template.getExperiment().getId().equals(experimentId)) throw bad("試法不屬於目前研究領域");
         if (template.isArchived() && !id.equals(existingId)) throw new ResponseStatusException(HttpStatus.CONFLICT, "試法已封存，請重新選擇");
         return template;
     }
 
+    private ExperimentTemplateRequests.Preset normalizePreset(ExperimentTemplateRequests.Preset preset) {
+        var normalized = preset.references().stream().map(reference -> {
+            var material = com.echogallery.material.MaterialLinkValidator.required(reference.material());
+            return new ExperimentRecordReferenceRequest(null, material.url(), material.label(), material.note());
+        }).toList();
+        return new ExperimentTemplateRequests.Preset(preset.linkedTaskCardId(), preset.topicIds(), preset.title(),
+                preset.content(), preset.understandingNode(), preset.methodCandidate(), preset.highlight(), normalized);
+    }
     private void validatePreset(ExperimentTemplateRequests.Preset preset, Long experimentId) {
         if (preset.linkedTaskCardId() != null) tasks.resolveRecordSource(preset.linkedTaskCardId(), experimentId, owner());
         if (preset.topicIds() != null) {
@@ -92,15 +101,12 @@ public class ExperimentTemplateService {
             if (found != ids.size() || ids.contains(null)) throw bad("部分探索主題不存在或不屬於目前研究領域");
         }
         if (preset.references() != null) for (var ref : preset.references()) {
-            if (ref.kind() == ExperimentRecordReference.Kind.CARD) {
-                if (ref.cardId() == null || ref.url() != null || cards.findById(ref.cardId()).filter(c -> c.getUser().getId().equals(owner())).isEmpty()) throw bad("參考卡片不存在或不屬於目前使用者");
-            } else if (ref.kind() == ExperimentRecordReference.Kind.URL) {
-                try { var uri = URI.create(ref.url()); if (ref.cardId() != null || uri.getHost() == null || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))) throw bad("參考網址無效"); }
-                catch (IllegalArgumentException | NullPointerException ex) { throw bad("參考網址無效"); }
-            } else throw bad("參考資料類型無效");
+            if (ref == null || ref.id() != null) throw bad("模板素材不能帶探索紀錄素材的 ID");
+            com.echogallery.material.MaterialLinkValidator.required(ref.material());
         }
     }
     private ExperimentTemplate locked(Long id, Long version) {
+        userLocks.lockOwner(owner());
         var template = templates.lockOwned(id, owner()).orElseThrow(this::missing);
         if (version == null || version != template.getVersion()) throw new ResponseStatusException(HttpStatus.CONFLICT, "探索模板已有較新內容，請重新載入");
         return template;

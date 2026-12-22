@@ -5,10 +5,10 @@ import { ElMessage } from 'element-plus'
 import AppDialog from '../AppDialog.vue'
 import FieldCounter from '../ui/FieldCounter.vue'
 import ExpandableText from '../ExpandableText.vue'
-import type { CardDto } from '../../types/card'
 import type { ExperimentRecordDto, ExperimentRecordHighlight, ExperimentRecordReferenceDto, ExperimentRecordReferenceRequest, ExperimentRecordRequest, ExperimentTopicDto, ExperimentTemplateDto } from '../../types/experiment'
 import type { ExperimentTaskDto, ExperimentTaskOutcome } from '../../types/experimentTask'
-import CardPickerDialog from '../CardPickerDialog.vue'
+import MaterialLinkFields from '../material/MaterialLinkFields.vue'
+import { materialError, normalizeMaterial } from '../../types/material'
 import { experimentApi } from '../../utils/api/experimentApi'
 
 const props = defineProps<{
@@ -57,7 +57,6 @@ const form = reactive<ExperimentRecordRequest>({
 const writingHelpVisible = ref(false)
 const contentField = ref<{ focus: () => void }>()
 const advancedOpen = ref(false)
-const cardPickerVisible = ref(false)
 const createMethodVisible = ref(false)
 const newMethod = ref('')
 const createdMethod = ref<ExperimentTemplateDto | null>(null)
@@ -85,18 +84,15 @@ const templateOptions = useQuery({
   },
 })
 const originalMethod = computed(() => props.record ? props.record.linkedTemplate : props.initialTemplate ?? props.initialMethod)
-type ReferenceDraft = ExperimentRecordReferenceRequest & { title?: string | null }
+type ReferenceDraft = ExperimentRecordReferenceRequest
 const referenceEntries = ref<ReferenceDraft[]>([])
 
-const toReferenceDrafts = (references: ExperimentRecordReferenceDto[]): ReferenceDraft[] => references.map(reference => ({
-  kind: reference.kind,
-  cardId: reference.cardId,
-  title: reference.title,
-  url: reference.url,
-  label: reference.label,
-}))
+const toReferenceDrafts = (references: ExperimentRecordReferenceDto[]): ReferenceDraft[] => references.map(reference => ({ id: reference.id, url: reference.url, label: reference.label, note: reference.note }))
+const referencesInitialized = ref(false)
 
-watch(() => [props.modelValue, props.record] as const, ([visible, record]) => {
+watch(() => [props.modelValue, props.record?.id] as const, ([visible]) => {
+  const record = props.record
+  referencesInitialized.value = !record || props.references !== undefined
   if (!visible) { createMethodVisible.value = false; createdMethod.value = null; return }
   createdMethod.value = null
   writingHelpVisible.value = false
@@ -110,12 +106,13 @@ watch(() => [props.modelValue, props.record] as const, ([visible, record]) => {
 }, { immediate: true })
 
 watch(() => props.references, references => {
-  if (!props.modelValue || !props.record || !references) return
+  if (!props.modelValue || !props.record || !references || referencesInitialized.value) return
+  referencesInitialized.value = true
   referenceEntries.value = toReferenceDrafts(references)
   form.references = referenceEntries.value
 })
 
-const referencesReady = computed(() => !props.record || props.references !== undefined)
+const referencesReady = computed(() => !props.record || referencesInitialized.value)
 const hasText = computed(() => [form.title, form.content].some(value => Boolean(value?.trim())))
 const canSave = computed(() => referencesReady.value && hasText.value && Boolean(form.recordedOn) && !props.saving)
 const highlights: Array<{ value: ExperimentRecordHighlight; label: string }> = [
@@ -124,27 +121,14 @@ const highlights: Array<{ value: ExperimentRecordHighlight; label: string }> = [
 ]
 const submit = () => {
   if (!canSave.value) return
-  const references = referenceEntries.value.map(reference => ({
-    kind: reference.kind,
-    cardId: reference.cardId,
-    url: reference.url,
-    label: reference.label,
-  }))
+  const error = referenceEntries.value.map(materialError).find(Boolean)
+  if (error) { ElMessage.error(error); return }
+  const references = referenceEntries.value.map(reference => ({ ...normalizeMaterial(reference), id: props.record ? reference.id : undefined }))
   emit('save', { ...form, title: form.title?.trim() || null, content: form.content?.trim() || null, references,
     linkedTemplateId: form.linkedTemplateId ?? undefined,
     clearLinkedTemplate: Boolean(props.record?.linkedTemplate && form.linkedTemplateId == null) || undefined })
 }
-const addCardReferences = (cards: CardDto[]) => {
-  for (const card of cards) {
-    const cardId = Number(card.id)
-    if (!Number.isSafeInteger(cardId) || cardId <= 0) continue
-    if (!referenceEntries.value.some(reference => reference.kind === 'CARD' && reference.cardId === cardId)) {
-      referenceEntries.value.push({ kind: 'CARD', cardId, title: card.title })
-    }
-  }
-  cardPickerVisible.value = false
-}
-const addUrlReference = () => referenceEntries.value.push({ kind: 'URL', url: '', label: '' })
+const addUrlReference = () => { if (referenceEntries.value.length < 50) referenceEntries.value.push({ url: '', label: '', note: '' }) }
 const removeReference = (index: number) => referenceEntries.value.splice(index, 1)
 const outcomeLabel = (outcome: ExperimentTaskOutcome) => ({ POSITIVE: '有感到', NEUTRAL: '說不上來', NEGATIVE: '感到相反' })[outcome]
 const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.taskContext?.outcome ? '留下探索紀錄（選填）' : '新增探索紀錄')
@@ -213,14 +197,13 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
             <el-form-item label="標記"><div class="mark-options"><el-checkbox v-model="form.understandingNode">理解節點</el-checkbox><el-checkbox v-model="form.methodCandidate">方法備選</el-checkbox></div></el-form-item>
             <el-form-item label="本次亮點" class="highlight-field"><el-radio-group v-model="form.highlight"><el-radio v-for="item in highlights" :key="item.value" :value="item.value">{{ item.label }}</el-radio></el-radio-group></el-form-item>
           </div>
-          <el-form-item label="參考資料">
+          <el-form-item label="素材連結">
             <div class="reference-editor">
-              <div v-for="(reference, index) in referenceEntries" :key="`${reference.kind}-${reference.cardId ?? reference.url}-${index}`" class="reference-editor-row">
-                <template v-if="reference.kind === 'CARD'"><span class="reference-card-title">{{ reference.title || `收藏卡片 #${reference.cardId}` }}</span></template>
-                <template v-else><el-input v-model="reference.url" placeholder="https://…" aria-label="參考網址" /><el-input v-model="reference.label" placeholder="名稱（選填）" aria-label="參考名稱" /></template>
+              <div v-for="(_reference, index) in referenceEntries" :key="index" class="reference-editor-row">
+                <MaterialLinkFields v-model="referenceEntries[index]!" />
                 <el-button link type="danger" @click="removeReference(index)">移除</el-button>
               </div>
-              <div class="reference-editor-actions"><el-button link type="primary" @click="cardPickerVisible = true">＋收藏卡片</el-button><el-button link type="primary" @click="addUrlReference">＋連結</el-button></div>
+              <div class="reference-editor-actions"><el-button link type="primary" :disabled="referenceEntries.length >= 50" @click="addUrlReference">＋素材連結</el-button></div>
             </div>
           </el-form-item>
         </div>
@@ -228,7 +211,6 @@ const dialogTitle = computed(() => props.record ? '編輯探索紀錄' : props.t
     </el-form>
     <template #footer="{ requestClose }"><el-button :disabled="saving" @click="requestClose">{{ taskContext?.outcome ? '略過' : '取消' }}</el-button><el-button type="primary" :loading="saving" :disabled="!canSave" @click="submit">儲存紀錄</el-button></template>
   </AppDialog>
-  <CardPickerDialog v-model="cardPickerVisible" title="加入收藏卡片" description="選取與這筆探索紀錄相關的收藏卡片。" confirm-label="加入參考" settings-style="plain" multiple @confirm-many="addCardReferences" />
   <AppDialog v-model="createMethodVisible" :draft="newMethod" :busy="createMethod.isPending.value" title="新增試法" pattern="compact-form" width="min(520px, calc(100vw - 32px))"><p class="method-create-hint">試法會保存在目前研究領域，建立後帶入這筆紀錄；紀錄仍需另外儲存。</p><el-form label-position="top" @submit.prevent="submitMethod"><el-form-item label="想嘗試的做法" required><el-input v-model="newMethod" type="textarea" :rows="4" maxlength="2000" placeholder="例如：每次出門先散步五分鐘" /></el-form-item></el-form><template #footer="{ requestClose }"><el-button @click="requestClose">取消</el-button><el-button type="primary" :loading="createMethod.isPending.value" :disabled="!newMethod.trim()" @click="submitMethod">新增並選用</el-button></template></AppDialog>
 </template>
 

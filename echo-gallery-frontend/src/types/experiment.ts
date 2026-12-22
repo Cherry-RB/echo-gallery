@@ -1,3 +1,4 @@
+import type { MaterialItem } from './material'
 import type { CardContentRequest, PageResponse } from './card'
 import type { NourishmentFeelingColor } from './experimentTask'
 
@@ -88,8 +89,8 @@ export interface ExperimentTemplateDto {
 }
 
 export interface ExperimentTopicDto { id: number; name: string; description?: string | null; pinnedSlot: number | null; displayOrder: number; createdAt: string; recordCount?: number | null }
-export interface ExperimentRecordReferenceDto { id: number; kind: 'CARD' | 'URL'; cardId: number | null; title: string | null; url: string | null; label: string | null; createdAt: string }
-export interface ExperimentRecordReferenceRequest { kind: 'CARD' | 'URL'; cardId?: number | null; url?: string | null; label?: string | null }
+export interface ExperimentRecordReferenceDto extends MaterialItem { id: number; createdAt: string }
+export interface ExperimentRecordReferenceRequest extends MaterialItem {}
 
 export interface ExperimentExplorationCardRequest extends CardContentRequest {
   recordIds: number[]

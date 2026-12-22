@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { useViewActive } from '../composables/useViewActive'
+const viewActive = useViewActive()
 defineOptions({ name: 'SearchView' })
 
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
@@ -125,6 +127,7 @@ onBeforeUnmount(() => {
 })
 
 const { data: tagsData, isLoading: areTagsLoading } = useQuery<TagPage>({
+  enabled: viewActive,
   queryKey: ['tags', 'search', debouncedTagSearchQuery],
   queryFn: () => tagApi.getTags(debouncedTagSearchQuery.value),
   staleTime: 5 * 60 * 1000,
@@ -197,6 +200,7 @@ const {
   isError,
   refetch,
 } = useQuery({
+  enabled: viewActive,
   queryKey: computed(() => cardSearchQueryKey(requestParams.value)),
   queryFn: () => cardApi.searchCards(requestParams.value),
   placeholderData: keepPreviousData,

@@ -2,12 +2,9 @@ package com.echogallery.experiment;
 
 import java.time.ZonedDateTime;
 
-public record ExperimentRecordReferenceResponse(Long id, ExperimentRecordReference.Kind kind, Long cardId,
-        String title, String url, String label, ZonedDateTime createdAt) {
+public record ExperimentRecordReferenceResponse(Long id, String url, String label, String note, ZonedDateTime createdAt) {
     static ExperimentRecordReferenceResponse from(ExperimentRecordReference reference) {
-        return new ExperimentRecordReferenceResponse(reference.getId(), reference.getKind(),
-                reference.getCard() == null ? null : reference.getCard().getId(),
-                reference.getCard() == null ? null : reference.getCard().getTitle(), reference.getUrl(),
-                reference.getLabel(), reference.getCreatedAt());
+        return new ExperimentRecordReferenceResponse(reference.getId(), reference.getUrl(),
+                reference.getLabel(), reference.getNote(), reference.getCreatedAt());
     }
 }

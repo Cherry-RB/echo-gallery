@@ -112,12 +112,13 @@ describe('CardDetail', () => {
     vi.mocked(router.push).mockClear()
   })
 
-  it('點擊關聯探索紀錄前往相應實驗', async () => {
+  it('收藏詳情不顯示跨區探索與作品入口', () => {
     queryState.card = card
-    queryState.recordReferences = [{ referenceId: 3, recordId: 12, recordTitle: '散步探索', experimentId: 8, experimentTitle: '生活實驗', experimentArchived: false }]
     const wrapper = mountDetail()
-    await wrapper.get('.experiment-context-item').trigger('click')
-    expect(router.push).toHaveBeenCalledWith('/experiments/8')
+    expect(wrapper.find('.experiment-context-item').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('記到實驗')
+    expect(wrapper.text()).not.toContain('用於作品')
+    expect(router.push).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
@@ -140,7 +141,7 @@ describe('CardDetail', () => {
     expect(wrapper.text()).toContain('完整筆記內容')
   })
 
-  it('沒有瀏覽歷史時仍返回真正的目標看板路徑', async () => {
+  it('舊目標來源的卡片連結安全返回全部卡片', async () => {
     queryState.error = true
     queryState.routeQuery = { from: 'goal' }
     const original = window.history.state
@@ -149,7 +150,7 @@ describe('CardDetail', () => {
     const button = wrapper.findAll('button').find(item => item.text() === '返回')
     expect(button).toBeDefined()
     await button!.trigger('click')
-    expect(router.push).toHaveBeenCalledWith('/board/goals')
+    expect(router.push).toHaveBeenCalledWith({ path: '/board/all', query: {} })
     wrapper.unmount()
     window.history.replaceState(original, '')
   })

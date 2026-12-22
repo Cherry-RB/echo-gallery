@@ -26,8 +26,4 @@ public class OverviewController {
         return ResponseEntity.ok(overviewService.getRecentOverview(periodDays));
     }
 
-    @GetMapping("/card-return")
-    public ResponseEntity<CardReturnOverviewResponse> getCardReturnOverview() {
-        return ResponseEntity.ok(overviewService.getCardReturnOverview());
-    }
 }

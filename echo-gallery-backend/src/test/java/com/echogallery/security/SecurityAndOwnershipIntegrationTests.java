@@ -35,7 +35,6 @@ import com.echogallery.experiment.ExperimentRepository;
 import com.echogallery.support.IntegrationTestBase;
 import com.echogallery.tag.TagRepository;
 import com.echogallery.user.UserRepository;
-import com.echogallery.issue.IssueRepository;
 
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -61,9 +60,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
     private UserRepository userRepository;
 
     @Autowired
-    private IssueRepository issueRepository;
-
-    @Autowired
     private ExperimentRepository experimentRepository;
 
     @Value("${jwt.secret}")
@@ -71,7 +67,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
 
     @BeforeEach
     void cleanDatabase() {
-        issueRepository.deleteAll();
         cardRepository.deleteAll();
         tagRepository.deleteAll();
         experimentRepository.deleteAll();
@@ -144,17 +139,12 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
         createCard(ownerToken, "Archived card", new String[0]);
         createCard(otherToken, "Other user's card", new String[0]);
 
-        createIssue(ownerToken, "Unfinished owner issue");
-        long completedIssueId = createIssue(ownerToken, "Completed owner issue");
-        updateIssue(ownerToken, completedIssueId, "Completed owner issue", "DONE");
-        createIssue(otherToken, "Other issue");
-
         mockMvc.perform(get("/api/sidebar/stats")
                 .header(HttpHeaders.AUTHORIZATION, bearer(ownerToken)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalCards").value(4))
-                .andExpect(jsonPath("$.totalIssues").value(2))
-                .andExpect(jsonPath("$.unfinishedIssues").value(1))
+                .andExpect(jsonPath("$.totalIssues").doesNotExist())
+                .andExpect(jsonPath("$.unfinishedIssues").doesNotExist())
                 .andExpect(jsonPath("$.todayEchoCards").doesNotExist())
                 .andExpect(jsonPath("$.highSnoozeCards").value(0));
     }
@@ -276,29 +266,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
         return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
-    private long createIssue(String token, String title) throws Exception {
-        String body = objectMapper.writeValueAsString(new IssuePayload(title, null, null));
-
-        MvcResult result = mockMvc.perform(post("/api/issues")
-                .header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
-                .andExpect(status().isOk())
-                .andReturn();
-
-        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
-    }
-
-    private void updateIssue(String token, long issueId, String title, String issueStatus) throws Exception {
-        String body = objectMapper.writeValueAsString(new IssueUpdatePayload(title, null, null, issueStatus));
-
-        mockMvc.perform(put("/api/issues/{id}", issueId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(token))
-                .contentType(MediaType.APPLICATION_JSON)
-                .content(body))
-                .andExpect(status().isOk());
-    }
-
     private long firstTagId(String token) throws Exception {
         MvcResult result = mockMvc.perform(get("/api/tags/list")
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)))
@@ -348,8 +315,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
             Boolean isArchived,
             Long expectedContentVersion
     ) {}
-
-    private record IssuePayload(String title, String description, String externalUrl) {}
 
     private record IssueUpdatePayload(
             String title,

@@ -6,8 +6,6 @@ import { workApi } from '../../utils/api/workApi'
 import type { WorkUsage } from '../../types/work'
 
 const props = withDefaults(defineProps<{
-  cardId?: number
-  cardTitle?: string
   recordId?: number
   recordTitle?: string
   experimentId?: number
@@ -17,21 +15,21 @@ const props = withDefaults(defineProps<{
 }>(), { showAction: true, compact: false })
 
 const ownUsages = useQuery({
-  queryKey: computed(() => ['works', 'usages', props.cardId ?? null, props.recordId ?? null]),
-  queryFn: () => workApi.usages(props.cardId ? [props.cardId] : [], props.recordId ? [props.recordId] : []),
-  enabled: computed(() => Boolean((props.cardId || props.recordId) && props.usages === undefined)),
+  queryKey: computed(() => ['works', 'usages', props.recordId ?? null]),
+  queryFn: () => workApi.usages(props.recordId ? [props.recordId] : []),
+  enabled: computed(() => Boolean(props.recordId && props.usages === undefined)),
   retry: false,
   refetchOnWindowFocus: false,
 })
 const links = computed(() => props.usages ?? ownUsages.data.value ?? [])
 const visibleLinks = computed(() => props.compact ? links.value.slice(0, 2) : links.value)
 const hiddenLinkCount = computed(() => Math.max(0, links.value.length - visibleLinks.value.length))
-const loadsOwnUsages = computed(() => Boolean((props.cardId || props.recordId) && props.usages === undefined))
+const loadsOwnUsages = computed(() => Boolean(props.recordId && props.usages === undefined))
 </script>
 
 <template>
   <div v-if="showAction || links.length || loadsOwnUsages" class="use-work">
-    <el-button v-if="showAction && (cardId || recordId)" link type="primary" @click.stop="workUseTarget = cardId ? { cardIds: [cardId], cardTitle, experimentId } : { recordIds: [recordId!], recordTitle, experimentId }">用於作品</el-button>
+    <el-button v-if="showAction && recordId" link type="primary" @click.stop="workUseTarget = { recordIds: [recordId!], recordTitle, experimentId }">用於作品</el-button>
     <router-link v-for="work in visibleLinks" :key="work.workId" class="work-usage-link" :to="`/works/${work.workId}`">{{ work.title }}{{ work.archived ? '（已封存）' : '' }}</router-link>
     <span v-if="hiddenLinkCount" class="usage-overflow">另有 {{ hiddenLinkCount }} 個作品</span>
     <p v-if="loadsOwnUsages && ownUsages.isPending.value" class="usage-feedback" role="status">正在載入作品引用…</p>

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GoalBadge from '../goal/GoalBadge.vue'
 import { formatDate } from '../../utils/formatDate'
 import { MoreFilled } from '@element-plus/icons-vue'
 import type { WorkSummary } from '../../types/work'
@@ -33,7 +32,7 @@ async function command(value: string) {
         <template #dropdown><el-dropdown-menu><el-dropdown-item v-if="!work.archived" command="edit">編輯作品資訊</el-dropdown-item><el-dropdown-item command="archive" divided>{{ work.archived ? '還原作品' : '封存作品' }}</el-dropdown-item></el-dropdown-menu></template>
       </el-dropdown>
     </header>
-    <div class="work-title-row"><router-link :to="{ path: `/works/${work.id}`, query: { from: route.fullPath } }" class="work-main"><h2>{{ work.title }}</h2></router-link><GoalBadge kind="WORK" :id="work.id" /></div>
+    <div class="work-title-row"><router-link :to="{ path: `/works/${work.id}`, query: { from: route.fullPath } }" class="work-main"><h2>{{ work.title }}</h2></router-link></div>
     <p v-if="work.description" class="work-description">{{ work.description }}</p>
     <div v-if="work.nextStep" class="work-next"><span>下次接著做</span><p>{{ work.nextStep }}</p></div>
     <footer class="work-card-footer">
@@ -51,7 +50,6 @@ async function command(value: string) {
 .work-main h2 { min-width: 0; margin: 0; font-size: var(--type-card-title); font-weight: var(--weight-semibold); line-height: var(--leading-card-title); color: var(--el-text-color-primary); }
 .work-main::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .work-menu { position: relative; z-index: 1; }
-.work-title-row :deep(.goal-badge-anchor) { position: relative; z-index: 1; flex: 0 0 auto; margin-top: 2px; }
 .work-preview:hover h2 { color: var(--el-color-primary); }
 .work-meta { color: var(--el-text-color-secondary); font-size: var(--type-metadata); line-height: var(--leading-metadata); }
 .work-meta p + p { margin-top: var(--space-2xs); }

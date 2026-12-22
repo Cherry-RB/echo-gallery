@@ -24,5 +24,5 @@ export const treasureApi = {
   yields(id: number, page = 0): Promise<TreasurePage<TreasureYield>> { return request({ url: `/treasures/${id}/yields`, method: 'GET', params: { page, size: 10 } }) },
   createYield(id: number, data: YieldRequest): Promise<TreasureYield> { return request({ url: `/treasures/${id}/yields`, method: 'POST', data }) },
   updateYield(id: number, yieldId: number, data: YieldRequest): Promise<TreasureYield> { return request({ url: `/treasures/${id}/yields/${yieldId}`, method: 'PUT', data }) },
-  deleteYield(id: number, yieldId: number): Promise<void> { return request({ url: `/treasures/${id}/yields/${yieldId}`, method: 'DELETE' }) },
+  deleteYield(id: number, yieldId: number, expectedVersion: number): Promise<void> { return request({ url: `/treasures/${id}/yields/${yieldId}`, method: 'DELETE', params: { expectedVersion } }) },
 }

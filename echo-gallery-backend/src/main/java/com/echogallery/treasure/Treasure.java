@@ -17,6 +17,8 @@ import lombok.*;
 @Setter
 @NoArgsConstructor
 public class Treasure {
+    @Column(name = "sources_version", nullable = false)
+    private long sourcesVersion;
     @Id @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

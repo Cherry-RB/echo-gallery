@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GoalBadge from '../../components/goal/GoalBadge.vue'
 import WorkResume from '../../components/work/WorkResume.vue'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -181,7 +180,7 @@ const submitEdit = () => {
 
     <main v-else-if="experimentQuery.data.value" class="experiment-detail-content" :style="getExperimentThemeStyle(experimentQuery.data.value.themeColor)">
       <DetailHeading eyebrow="研究領域" :title="experimentQuery.data.value.title">
-        <template #eyebrow><GoalBadge kind="EXPERIMENT" :id="Number(route.params.id)" /></template>
+
       </DetailHeading>
 
       <section class="experiment-direction" aria-label="實驗方向">

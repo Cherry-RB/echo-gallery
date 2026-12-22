@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import GoalBadge from '../components/goal/GoalBadge.vue'
 import TagSelection from '../components/ui/TagSelection.vue'
-import UseForWork from '../components/work/UseForWork.vue'
 import SidePanel from '../components/ui/SidePanel.vue'
-import { workUseTarget } from '../utils/workFlow'
 defineOptions({ name: 'CardDetail' })
 
 import { ArrowLeft, Calendar, Clock, CollectionTag, Edit, Link, MoreFilled, Plus, Star, StarFilled } from '@element-plus/icons-vue'
@@ -13,14 +10,12 @@ import { computed, onBeforeUnmount, onMounted, ref, toRaw, watch } from 'vue';
 import { formatDate } from '../utils/formatDate';
 import { getDefaultCardData } from '../mock-data/card-default-new';
 import { cardApi } from '../utils/api/cardApi';
-import { experimentApi } from '../utils/api/experimentApi';
 import { useQuery } from '@tanstack/vue-query';
 import { useCardStatus } from '../utils/useCardStatus';
 import { onBeforeRouteLeave, useRoute } from 'vue-router';
 import type { FormInstance } from 'element-plus';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useTags } from '../utils/composables/useTags';
-import CardIssueManager from '../components/issue/CardIssueManager.vue';
 import { createCardFormRules, toCardContentRequest } from '../utils/cardForm';
 import { cardTextFieldCopy } from '../utils/cardTextFieldCopy';
 import AppDialog from '../components/AppDialog.vue';
@@ -28,7 +23,6 @@ import CoverImage from '../components/ui/CoverImage.vue';
 import CoverImageField from '../components/ui/CoverImageField.vue';
 import { cardDetailQueryKey } from '../utils/cardDetailQuery';
 import RecurrenceIntervalPicker from '../components/RecurrenceIntervalPicker.vue';
-import AddCardToExperimentDialog from '../components/experiment/AddCardToExperimentDialog.vue';
 import { getTextLength, trimToTextLength } from '../utils/textLength';
 
 const props = defineProps<{ id: string }>();
@@ -40,14 +34,12 @@ const goBack = () => {
     router.back();
     return;
   }
-  // 從議題素材直接開啟或重新整理時，優先回到來源議題。
-  const fromIssue = route.query.fromIssue;
-  if (typeof fromIssue === 'string' && fromIssue) {
-    router.push({ name: 'IssueDetail', params: { id: fromIssue } });
+  // 沒有紀錄（重新整理 / 外部連結進入）→ 退回到 query 記錄的來源看板，沒有就給預設值
+  if (route.query.from === 'tag' || route.query.from === 'search') {
+    router.push(route.query.from === 'tag' ? '/center/tag' : '/search');
     return;
   }
-  // 沒有紀錄（重新整理 / 外部連結進入）→ 退回到 query 記錄的來源看板，沒有就給預設值
-  const fallbackBoard = (route.query.from as string) || 'all';
+  const fallbackBoard = ['today', 'all', 'wander'].includes(String(route.query.from)) ? String(route.query.from) : 'all';
   if (fallbackBoard === 'wander') {
     const session = typeof route.query.session === 'string' ? route.query.session : undefined;
     const scope = route.query.scope === 'theme' ? 'theme' : 'all';
@@ -57,10 +49,6 @@ const goBack = () => {
       params: { id: props.id },
       query: { scope, ...(themeBoardId ? { themeBoardId } : {}), from: 'all-cards', ...(session ? { session } : {}) },
     });
-    return;
-  }
-  if (fallbackBoard === 'goal') {
-    router.push('/board/goals');
     return;
   }
   if (fallbackBoard === 'all') {
@@ -85,7 +73,6 @@ const editSection = ref<EditSection>('all')
 // 模擬資料取得
 const cardData = ref<CardDto>(getDefaultCardData());
 
-const addExperimentDialogVisible = ref(false)
 
 // 監聽路由的 id 變動，當從詳情頁切換到 'new' (新增模式) 時，強制重置表單與狀態
 watch(() => props.id, (newId) => {
@@ -107,13 +94,6 @@ const { data: fetchedCard, isLoading, isError, refetch } = useQuery({
   enabled: computed(() => !isCreateMode.value && !!props.id),
   refetchOnWindowFocus: false,
 });
-const { data: cardRecordReferences, isError: cardRecordReferencesError, isPending: cardRecordReferencesLoading, refetch: retryCardRecordReferences } = useQuery({
-  queryKey: computed(() => ['card-record-references', props.id]),
-  queryFn: () => experimentApi.getCardRecordReferences(props.id),
-  enabled: computed(() => !isCreateMode.value && !!props.id),
-  refetchOnWindowFocus: false,
-});
-const linkedRecordReferences = computed(() => cardRecordReferences.value ?? []);
 const updateProcessingStatus = async (needsProcessing: boolean) => {
   const updated = await cardApi.updateProcessingStatus(props.id, needsProcessing);
   cardData.value.needsProcessing = updated.needsProcessing;
@@ -471,7 +451,7 @@ const {
                     {{ cardData.type === 'note' ? '筆記' : '連結' }}
                   </el-tag>
                   <span class="detail-card-id">#{{ cardData.id }}</span>
-                  <GoalBadge kind="CARD" :id="Number(props.id)" />
+
                 </div>
                 <div class="title-with-action">
                   <div class="card-title-group">
@@ -622,39 +602,12 @@ const {
               </dl>
             </SidePanel>
 
-            <CardIssueManager :card-id="props.id" />
-            <SidePanel class="property-card">
-              <header class="property-heading side-panel-heading"><h2>作品引用</h2><el-button type="primary" link size="small" :icon="Plus" @click="workUseTarget = { cardIds: [Number(props.id)], cardTitle: cardData.title }">用於作品</el-button></header>
-              <UseForWork :key="props.id" :card-id="Number(props.id)" :card-title="cardData.title" :show-action="false" />
-            </SidePanel>
 
-            <SidePanel class="property-card experiment-context-card">
-              <header class="property-heading side-panel-heading">
-                <h2>關聯探索紀錄</h2>
-                <div class="experiment-context-actions">
-                  <el-button type="primary" link size="small" :icon="Plus" @click="addExperimentDialogVisible = true">記到實驗</el-button>
-                  <el-button type="primary" link size="small" @click="router.push('/experiments')">前往實驗場</el-button>
-                </div>
-              </header>
-              <div class="experiment-context-section">
-                <p v-if="cardRecordReferencesLoading" class="property-hint">正在載入探索紀錄…</p>
-                <p v-else-if="cardRecordReferencesError" class="property-hint">無法載入探索紀錄。<el-button text @click="retryCardRecordReferences()">重試</el-button></p>
-                <p v-else-if="!linkedRecordReferences.length" class="property-hint">尚未加入任何探索紀錄。</p>
-                <div v-else class="experiment-context-list">
-                  <button v-for="reference in linkedRecordReferences" :key="reference.referenceId" type="button" class="experiment-context-item side-relation" @click="router.push(`/experiments/${reference.experimentId}`)">
-                    <span>{{ reference.recordTitle }}</span>
-                    <small>{{ reference.experimentTitle }}</small>
-                    <el-tag v-if="reference.experimentArchived" type="info" size="small">實驗已封存</el-tag>
-                  </button>
-                </div>
-              </div>
-            </SidePanel>
 
-            <AddCardToExperimentDialog
-              v-if="addExperimentDialogVisible"
-              v-model="addExperimentDialogVisible"
-              :card-id="props.id"
-            />
+
+
+
+
 
             <section class="system-metadata" aria-label="卡片系統資訊">
               <span>累積點閱 {{ cardData.openCount }} 次</span>
@@ -820,7 +773,7 @@ const {
                     </el-radio-group>
                   </el-form-item>
                   <span v-if="!isCreateMode" class="detail-card-id">#{{ cardData.id }}</span>
-                  <GoalBadge v-if="!isEditMode && props.id" kind="CARD" :id="Number(props.id)" />
+
                 </div>
 
                 <el-form-item prop="title" style="flex: 1; margin-bottom: 0;">
@@ -1063,10 +1016,7 @@ const {
           </div>
         </SidePanel>
 
-        <CardIssueManager
-          v-if="fetchedCard && !isEditMode"
-          :card-id="props.id"
-        />
+
       </div>
 
     </el-form>

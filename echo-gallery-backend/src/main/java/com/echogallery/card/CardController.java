@@ -1,5 +1,7 @@
 package com.echogallery.card;
 
+import com.echogallery.common.PageResponse;
+
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;

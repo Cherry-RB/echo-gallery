@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,6 @@ public class ExperimentController {
 
     private final ExperimentService experimentService;
     private final ExperimentRecordService experimentRecordService;
-    private final ExperimentRecordCardService experimentRecordCardService;
     private final ExperimentRecordReferenceService experimentRecordReferenceService;
     private final ExperimentOrganizationService experimentOrganizationService;
 
@@ -117,14 +116,6 @@ public class ExperimentController {
         return ResponseEntity.ok(experimentRecordService.create(experimentId, request));
     }
 
-    @PostMapping("/{experimentId}/records/from-card")
-    public ResponseEntity<ExperimentRecordResponse> createRecordFromCard(
-            @PathVariable("experimentId") Long experimentId,
-            @Valid @RequestBody ExperimentRecordFromCardRequest request) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
-                .body(experimentRecordCardService.create(experimentId, request));
-    }
-
     @PutMapping("/{experimentId}/records/{recordId}")
     public ResponseEntity<ExperimentRecordResponse> updateRecord(
             @PathVariable("experimentId") Long experimentId,
@@ -146,21 +137,6 @@ public class ExperimentController {
     public ResponseEntity<java.util.List<ExperimentRecordReferenceResponse>> getRecordReferences(
             @PathVariable("experimentId") Long experimentId, @PathVariable("recordId") Long recordId) {
         return ResponseEntity.ok(experimentRecordReferenceService.list(experimentId, recordId));
-    }
-
-    @PostMapping("/{experimentId}/records/{recordId}/references")
-    public ResponseEntity<ExperimentRecordReferenceResponse> createRecordReference(
-            @PathVariable("experimentId") Long experimentId, @PathVariable("recordId") Long recordId,
-            @Valid @RequestBody ExperimentRecordReferenceRequest request) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.CREATED)
-                .body(experimentRecordReferenceService.create(experimentId, recordId, request));
-    }
-
-    @DeleteMapping("/{experimentId}/records/{recordId}/references/{referenceId}")
-    public ResponseEntity<Void> deleteRecordReference(@PathVariable("experimentId") Long experimentId,
-            @PathVariable("recordId") Long recordId, @PathVariable("referenceId") Long referenceId) {
-        experimentRecordReferenceService.delete(experimentId, recordId, referenceId);
-        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/{experimentId}/topics")

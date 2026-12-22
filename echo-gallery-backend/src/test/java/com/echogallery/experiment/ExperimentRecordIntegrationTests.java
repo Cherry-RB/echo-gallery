@@ -40,76 +40,57 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
 
     @Test
     void keepsUrlReferencesInsideTheOwnedRecord() throws Exception {
-        String owner = register("reference-owner");
-        String stranger = register("reference-stranger");
+        String owner = register("record-reference-owner"), other = register("record-reference-other");
         long experimentId = createExperiment(owner);
-        String created = mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
+        long recordId = createRecord(owner, experimentId, "素材紀錄");
+        var material = java.util.Map.of("url", "https://example.com/source?x=1#part", "label", "參考", "note", "用途");
+        mvc.perform(put("/api/experiments/{e}/records/{r}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"content\":\"紀錄\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"" + UUID.randomUUID() + "\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        long recordId = json.readTree(created).get("id").asLong();
-
-        var saved = mvc.perform(post("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
+                .content(materialRecordInput(java.util.List.of(material), 0)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        mvc.perform(get("/api/experiments/{e}/records/{r}/references", experimentId, recordId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk()).andExpect(jsonPath("$[0].url").value("https://example.com/source?x=1#part"));
+        mvc.perform(get("/api/experiments/{e}/records/{r}/references", experimentId, recordId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(other))).andExpect(status().isNotFound());
+        mvc.perform(put("/api/experiments/{e}/records/{r}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"kind\":\"URL\",\"url\":\"https://example.com/reference\",\"label\":\"參考\"}"))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.url").value("https://example.com/reference")).andReturn();
-        long referenceId = json.readTree(saved.getResponse().getContentAsString()).get("id").asLong();
-
-        mvc.perform(get("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(referenceId));
-        mvc.perform(delete("/api/experiments/{experimentId}/records/{recordId}/references/{referenceId}", experimentId, recordId, referenceId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(stranger))).andExpect(status().isNotFound());
-        mvc.perform(post("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
+                .content(materialRecordInput(java.util.List.of(java.util.Map.of("url", "/card/123")), 1))).andExpect(status().isBadRequest());
+        mvc.perform(put("/api/experiments/{e}/records/{r}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"kind\":\"URL\",\"url\":\"not-a-url\"}"))
-                .andExpect(status().isBadRequest());
+                .content(materialRecordInput(java.util.List.of(), 1))).andExpect(status().isOk());
+        mvc.perform(get("/api/experiments/{e}/records/{r}/references", experimentId, recordId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test
-    void createsCardReferenceAtomicallyWithTheRecord() throws Exception {
-        String owner = register("record-card-owner");
+    void retiredFromCardDoesNotCreateRecords() throws Exception {
+        String owner = register("record-retired-owner");
         long experimentId = createExperiment(owner);
-        long cardId = createCard(owner, "來源卡片");
-        String payload = """
-                {"cardId":%d,"record":{"title":"從卡片記下","content":null,
-                "recordedOn":"2026-11-21","understandingNode":false,"methodCandidate":false,
-                "highlight":"GENERAL","requestId":"%s"}}
-                """.formatted(cardId, UUID.randomUUID());
-
-        var created = mvc.perform(post("/api/experiments/{experimentId}/records/from-card", experimentId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON).content(payload))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.title").value("從卡片記下")).andReturn();
-        long recordId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
-        mvc.perform(get("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].cardId").value(cardId));
-
-        mvc.perform(post("/api/experiments/{experimentId}/records/from-card", experimentId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content(payload.replace("\"cardId\":" + cardId, "\"cardId\":999999999")))
-                .andExpect(status().isNotFound());
-        mvc.perform(get("/api/experiments/{experimentId}/records", experimentId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(jsonPath("$.totalElements").value(1));
+        mvc.perform(post("/api/experiments/{id}/records/from-card", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isGone());
+        mvc.perform(get("/api/experiments/{id}/records", experimentId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(jsonPath("$.totalElements").value(0));
     }
 
     @Test
-    void deletingAReferencedCardOnlyRemovesTheReference() throws Exception {
+    void deletingAReferencedCardKeepsTheMaterialUrl() throws Exception {
         String owner = register("record-card-delete-owner");
-        long experimentId = createExperiment(owner);
-        long cardId = createCard(owner, "可刪除的來源卡片");
-        long recordId = createRecord(owner, experimentId, "保留的紀錄");
-        mvc.perform(post("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
+        long experimentId = createExperiment(owner), cardId = createCard(owner, "原素材卡片");
+        long recordId = createRecord(owner, experimentId, "素材紀錄");
+        String url = "https://example.com/card/" + cardId;
+        mvc.perform(put("/api/experiments/{e}/records/{r}", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(owner)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"kind\":\"CARD\",\"cardId\":" + cardId + "}"))
-                .andExpect(status().isCreated());
-
+                .content(materialRecordInput(java.util.List.of(java.util.Map.of("url", url)), 0))).andExpect(status().isOk());
         cards.deleteById(cardId);
-        mvc.perform(get("/api/experiments/{experimentId}/records/{recordId}", experimentId, recordId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk());
-        mvc.perform(get("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
-                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/experiments/{e}/records/{r}/references", experimentId, recordId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(owner))).andExpect(status().isOk()).andExpect(jsonPath("$[0].url").value(url));
     }
 
+    private String materialRecordInput(java.util.List<?> materials, long version) throws Exception {
+        return json.writeValueAsString(java.util.Map.of("title", "素材紀錄", "recordedOn", "2026-11-21",
+                "understandingNode", false, "methodCandidate", false, "highlight", "GENERAL", "references", materials, "expectedVersion", version));
+    }
     @Test
     void savesTopicDescriptionAndCountsAllLinkedRecords() throws Exception {
         String owner = register("topic-description-owner");
@@ -394,13 +375,14 @@ class ExperimentRecordIntegrationTests extends IntegrationTestBase {
     }
 
     private void setTopics(String token, long experimentId, long recordId, long... topicIds) throws Exception {
-        String ids = java.util.Arrays.stream(topicIds).mapToObj(String::valueOf).collect(java.util.stream.Collectors.joining(","));
-        mvc.perform(put("/api/experiments/{experimentId}/records/{recordId}/topics", experimentId, recordId)
+        String current = mvc.perform(get("/api/experiments/{e}/records/{r}", experimentId, recordId)
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        long version = json.readTree(current).get("version").asLong();
+        var payload = java.util.Map.of("topicIds", java.util.Arrays.stream(topicIds).boxed().toList(), "expectedVersion", version);
+        mvc.perform(put("/api/experiments/{e}/records/{r}/topics", experimentId, recordId)
                 .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                .content("{\"topicIds\":[" + ids + "]}"))
-                .andExpect(status().isOk());
+                .content(json.writeValueAsString(payload))).andExpect(status().isOk());
     }
-
     private String bearer(String token) { return "Bearer " + token; }
     private record Registration(String username, String email, String password) {}
 }

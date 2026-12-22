@@ -15,8 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.echogallery.card.CardDetailResponse;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.util.SecurityUtil;
 import com.echogallery.user.User;
 import com.echogallery.user.UserRepository;

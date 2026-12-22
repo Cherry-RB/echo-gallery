@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import WorkUseFlow from '../components/work/WorkUseFlow.vue'
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LeftSidebar from '../components/LeftSidebar.vue'
 import QuickCreateCardDialog from '../components/QuickCreateCardDialog.vue'
@@ -10,6 +10,8 @@ const isLeftDrawerOpen = ref(false)
 const isQuickCreateOpen = ref(false)
 
 const route = useRoute()
+const inCollection = computed(() => route.meta.workspace === 'collection')
+const workspaceEntry = computed(() => route.meta.workspace === 'studio' ? '/overview' : '/board/today')
 
 const openQuickCreate = () => {
   isLeftDrawerOpen.value = false
@@ -26,8 +28,8 @@ watch(() => route.path, () => {
   <div class="main-layout">
     <header class="mobile-header">
       <button class="hamburger-btn" aria-label="開啟導覽選單" @click="isLeftDrawerOpen = true">☰</button>
-      <router-link to="/overview" class="mobile-brand" aria-label="前往總覽">
-        <img class="brand-logo" src="/favicon.svg" alt="" />
+      <router-link :to="workspaceEntry" class="mobile-brand" aria-label="返回工作區首頁">
+        <img class="brand-logo" :src="'/favicon.svg'" alt="" />
         <h2 class="brand-title">EchoGallery</h2>
       </router-link>
       <div class="mobile-header-actions">
@@ -58,8 +60,8 @@ watch(() => route.path, () => {
       </RouterView>
     </main>
 
-    <QuickCreateCardDialog v-model="isQuickCreateOpen" />
-    <WorkUseFlow />
+    <QuickCreateCardDialog v-if="inCollection" v-model="isQuickCreateOpen" />
+    <WorkUseFlow v-if="route.meta.workspace === 'studio'" />
   </div>
 </template>
 

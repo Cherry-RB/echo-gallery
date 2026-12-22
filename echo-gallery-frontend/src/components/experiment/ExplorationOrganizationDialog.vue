@@ -15,7 +15,6 @@ import { cardApi } from '../../utils/api/cardApi'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
 import { useExplorationInvalidation } from '../../composables/useExplorationInvalidation'
 import { useWorkDialogGuard } from '../../composables/useWorkDialogGuard'
-import { workUseTarget } from '../../utils/workFlow'
 import { formatDate } from '../../utils/formatDate'
 
 const props = withDefaults(defineProps<{
@@ -205,11 +204,6 @@ function returnToEditing() {
   emit('return-to-editor', newContent.value)
   emit('update:modelValue', false)
 }
-function useForWork() {
-  if (!result.value?.cardId) return
-  workUseTarget.value = { cardIds: [result.value.cardId] }
-  emit('update:modelValue', false)
-}
 </script>
 <template>
   <AppDialog v-if="!creatingCard" ref="shell" :model-value="modelValue" :title="mode === 'UPDATE_METHOD' ? '整理舊紀錄並更新行動' : '整理探索內容'" pattern="workspace" width="min(900px, calc(100vw - 32px))" scroll-body :busy="busy || uncertain" :draft-ready="step !== 'DONE'" :draft-baseline="draftBaseline" :draft="[step, [...selected.keys()], [...selectedMethods.keys()], mode, drafts, clearRecords, newContent, cardContent]" @update:model-value="emit('update:modelValue', $event)">
@@ -245,7 +239,7 @@ function useForWork() {
         <el-alert v-if="clearRecords || mode === 'UPDATE_METHOD'" type="warning" :closable="false" :title="mode === 'UPDATE_METHOD' ? '確認更新後，會先將本輪整理文字保存到探索線的歷次整理，再移除此行動的全部活動發現並更新行動。請先核對整理文字是否保留需要回顧的內容。' : '確認後只清除本次選取的發現；本輪文字也會追加到各自歷次整理，歷史、卡片與作品保留。'" />
       </div>
     </template>
-    <template v-else><el-result icon="success" title="整理已完成" :sub-title="'已清除 ' + (result?.clearedCount ?? 0) + ' 筆活動發現，既有歷史保留。'" /><el-button v-if="result?.cardId" type="primary" link @click="useForWork">將成果卡片用於作品</el-button></template>
+    <template v-else><el-result icon="success" title="整理已完成" :sub-title="'已清除 ' + (result?.clearedCount ?? 0) + ' 筆活動發現，既有歷史保留。'" /></template>
     <el-alert v-if="error" class="flow-error" :title="error" type="error" :closable="false" />
     <template #footer="{ requestClose }">
       <el-button v-if="step === 'DONE'" @click="requestClose">關閉</el-button>

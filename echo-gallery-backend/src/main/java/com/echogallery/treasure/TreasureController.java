@@ -2,7 +2,7 @@ package com.echogallery.treasure;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
@@ -53,5 +53,5 @@ public class TreasureController {
             @RequestParam(name = "size", defaultValue = "10") int size) { return service.yields(id, page, size); }
     @PostMapping("/{id}/yields") public TreasureResponses.Yield createYield(@PathVariable("id") Long id, @Valid @RequestBody TreasureRequests.Yield request) { return service.saveYield(id, null, request); }
     @PutMapping("/{id}/yields/{yieldId}") public TreasureResponses.Yield updateYield(@PathVariable("id") Long id, @PathVariable("yieldId") Long yieldId, @Valid @RequestBody TreasureRequests.Yield request) { return service.saveYield(id, yieldId, request); }
-    @DeleteMapping("/{id}/yields/{yieldId}") public ResponseEntity<Void> deleteYield(@PathVariable("id") Long id, @PathVariable("yieldId") Long yieldId) { service.deleteYield(id, yieldId); return ResponseEntity.noContent().build(); }
+    @DeleteMapping("/{id}/yields/{yieldId}") public ResponseEntity<Void> deleteYield(@PathVariable("id") Long id, @PathVariable("yieldId") Long yieldId, @RequestParam("expectedVersion") Long expectedVersion) { service.deleteYield(id, yieldId, expectedVersion); return ResponseEntity.noContent().build(); }
 }

@@ -18,8 +18,10 @@ public interface TreasureRepository extends JpaRepository<Treasure, Long>, JpaSp
     List<Treasure> findByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThanOrderByCreatedAtDescIdDesc(
             Long userId, ZonedDateTime start, ZonedDateTime end, Pageable pageable);
 
-    @Modifying @Query("update Treasure t set t.sourceExperiment = null where t.sourceExperiment.id = :id")
+    @Modifying @Query("update Treasure t set t.sourceExperiment = null, t.sourcesVersion = t.sourcesVersion + 1 where t.sourceExperiment.id = :id")
     void detachExperiment(@Param("id") Long id);
+    @Modifying @Query("update Treasure t set t.sourcesVersion = t.sourcesVersion + 1 where t.id in (select r.target.id from TreasureRelation r where r.source.id = :id)")
+    void detachSourceVersion(@Param("id") Long id);
     @Modifying @Query("delete from Treasure t where t.user.id = :userId")
     void deleteOwner(@Param("userId") Long userId);
 }

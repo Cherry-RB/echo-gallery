@@ -11,9 +11,6 @@ import com.echogallery.card.CardStatsProjection;
 import com.echogallery.tag.TagRepository;
 import com.echogallery.tag.TagDto;
 import com.echogallery.util.SecurityUtil;
-import com.echogallery.issue.IssueRepository;
-import com.echogallery.issue.IssueStatsProjection;
-import com.echogallery.issue.IssueStatus;
 
 import lombok.RequiredArgsConstructor;
 
@@ -23,7 +20,6 @@ public class SidebarService {
 
     private final CardRepository cardRepository;
     private final TagRepository tagRepository;
-    private final IssueRepository issueRepository;
 
     @Transactional(readOnly = true)
     public SidebarStatsResponse getSidebarStats() {
@@ -32,14 +28,9 @@ public class SidebarService {
         Long userId = SecurityUtil.getCurrentUserId();
 
         CardStatsProjection cardStats = cardRepository.findActiveStats(userId, 10);
-        IssueStatsProjection issueStats = issueRepository.findStats(
-                userId,
-                List.of(IssueStatus.IDEA, IssueStatus.DRAFT, IssueStatus.ACTIVE));
 
         return new SidebarStatsResponse(
                 cardStats.getTotalCards(),
-                issueStats.getTotalIssues(),
-                issueStats.getUnfinishedIssues(),
                 cardStats.getHighSnoozeCards());
     }
 

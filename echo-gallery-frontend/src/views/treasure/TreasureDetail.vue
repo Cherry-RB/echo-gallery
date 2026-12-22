@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import GoalBadge from '../../components/goal/GoalBadge.vue'
+import MaterialLinkItem from '../../components/material/MaterialLinkItem.vue'
 import SidePanel from '../../components/ui/SidePanel.vue'
 import TreasureWorkLink from '../../components/work/TreasureWorkLink.vue'
 import TreasureWorkPicker from '../../components/work/TreasureWorkPicker.vue'
@@ -51,8 +51,8 @@ const openChallenge = (mode: 'route' | 'help' | 'edit' | 'attempt', rank?: Treas
   dialogRank.value = rank ?? dialogRank.value
   initialMode.value = mode; trialVisible.value = true
 }
-const hasSources = computed(() => !!treasure.value && Boolean(treasure.value.sourceCards.length || treasure.value.sourceExperiment || treasure.value.sourceTreasures.length))
-const sourceCount = computed(() => treasure.value ? treasure.value.sourceCards.length + treasure.value.sourceTreasures.length + (treasure.value.sourceExperiment ? 1 : 0) : undefined)
+const hasSources = computed(() => !!treasure.value && Boolean(treasure.value.materials.length || treasure.value.sourceExperiment || treasure.value.sourceTreasures.length))
+const sourceCount = computed(() => treasure.value ? treasure.value.materials.length + treasure.value.sourceTreasures.length + (treasure.value.sourceExperiment ? 1 : 0) : undefined)
 const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['treasures'] }), queryClient.invalidateQueries({ queryKey: ['overview'] }), queryClient.invalidateQueries({ queryKey: ['treasure-source-picker'] })])
 const archive = async () => {
   if (busy.value || !treasure.value) return
@@ -90,7 +90,7 @@ const handleCommand = (command: string) => {
     <template v-else-if="treasure">
       <main class="treasure-workspace">
       <DetailHeading eyebrow="已完成的成果" :title="treasure.title">
-        <template #eyebrow><GoalBadge kind="TREASURE" :id="treasure.id" /></template>
+
         <template #metadata>
           <TreasureRankBadge :rank="treasure.rank" />
           <span>完成於 {{ treasure.acquiredOn }}</span><el-tag v-if="treasure.isArchived" type="info">已封存</el-tag>
@@ -120,7 +120,7 @@ const handleCommand = (command: string) => {
             <div v-if="hasSources" class="lineage-branch">
               <span class="lineage-label">來自</span>
               <div class="lineage-links">
-                <router-link v-for="source in treasure.sourceCards" :key="source.id" :to="`/card/${source.id}`">卡片 · {{ source.title }}</router-link>
+                <MaterialLinkItem v-for="(material, index) in treasure.materials" :key="material.id ?? index" :material="material" />
                 <router-link v-if="treasure.sourceExperiment" :to="`/experiments/${treasure.sourceExperiment.id}`">實驗 · {{ treasure.sourceExperiment.title }}</router-link>
                 <router-link v-for="source in treasure.sourceTreasures" :key="source.id" :to="`/treasures/${source.id}`">展品 · {{ source.title }}</router-link>
               </div>

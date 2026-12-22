@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import GoalBadge from '../../components/goal/GoalBadge.vue'
+import { useViewActive } from '../../composables/useViewActive'
+const viewActive = useViewActive()
 import { ref, computed, nextTick, onActivated, onBeforeUnmount, watch } from 'vue'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -95,6 +96,7 @@ onBeforeUnmount(() => {
 })
 
 const { data: tagsData, isLoading: isTagsLoading } = useQuery<TagPage>({
+  enabled: viewActive,
   queryKey: ['tags', 'center', debouncedTagSearchQuery, tagPage],
   queryFn: () => tagApi.getTags(debouncedTagSearchQuery.value, tagPage.value),
   placeholderData: keepPreviousData,
@@ -127,7 +129,7 @@ const { data: cardsData, isLoading: isCardsLoading } = useQuery<CardDto[]>({
     operator: operator.value
   }),
   // 只有當有選取標籤時才發請求，否則回傳空陣列避免不必要的 API 浪費
-  enabled: computed(() => selectedTagIds.value.length > 0),
+  enabled: computed(() => viewActive.value && selectedTagIds.value.length > 0),
   // 切換標籤時保留舊資料，避免畫面先閃空再跳出新資料
   placeholderData: keepPreviousData,
 })
@@ -296,7 +298,7 @@ const handleCommand = (command: string | number | object, tag: TagDto) => {
               <span class="tag-count">({{ tag.cardCount ?? 0 }})</span>
             </el-checkbox>
 
-            <GoalBadge kind="TAG" :id="Number(tag.id)" />
+
 
             <!-- 行內更多操作選單 (重新命名 / 刪除) -->
             <el-dropdown trigger="click" @command="(cmd: string | number | object) => handleCommand(cmd, tag)">

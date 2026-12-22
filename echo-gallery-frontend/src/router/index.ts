@@ -1,4 +1,5 @@
-import { createRouter, createWebHistory } from 'vue-router';
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router';
+import { safeEntry, workspaceForPath } from '../utils/workspaces';
 import { jwtDecode } from 'jwt-decode';
 
 interface JwtPayload {
@@ -18,7 +19,7 @@ function isTokenValid(token: string | null): boolean {
   }
 }
 
-const routes = [
+const routes: RouteRecordRaw[] = [
   // 1. 不需要側邊欄的頁面（頂層路由）
   {
     path: '/login',
@@ -44,12 +45,9 @@ const routes = [
     component: () => import('../layout/MainLayout.vue'),
     meta: { requiresAuth: true }, // 直接在父路由加上需要權限，子路由會自動繼承
     children: [
-    { path: 'board/goals', name: 'GoalBoard', component: () => import('../views/goal/GoalBoard.vue') },
-    { path: 'goals', name: 'GoalList', component: () => import('../views/goal/GoalList.vue') },
-    { path: 'goals/:id/reviews/new', name: 'GoalReviewNew', component: () => import('../views/goal/GoalReview.vue'), props: { editing: true }, meta: { layout: 'detail' } },
-    { path: 'goals/:id/reviews/:reviewId/edit', name: 'GoalReviewEdit', component: () => import('../views/goal/GoalReview.vue'), props: { editing: true }, meta: { layout: 'detail' } },
-    { path: 'goals/:id/reviews/:reviewId', name: 'GoalReview', component: () => import('../views/goal/GoalReview.vue'), meta: { layout: 'detail' } },
-    { path: 'goals/:id', name: 'GoalDetail', component: () => import('../views/goal/GoalDetail.vue'), meta: { layout: 'detail' } },
+    { path: 'goals/:pathMatch(.*)*', name: 'RetiredGoals', component: () => import('../views/RetiredFeature.vue'), meta: { workspace: 'common' } },
+    { path: 'board/goals', name: 'RetiredGoalBoard', component: () => import('../views/RetiredFeature.vue'), meta: { workspace: 'common' } },
+    { path: 'issues/:pathMatch(.*)*', name: 'RetiredIssues', component: () => import('../views/RetiredFeature.vue'), meta: { workspace: 'common' } },
     { path: 'works', name: 'WorkList', component: () => import('../views/work/WorkList.vue') },
     { path: 'works/:id', name: 'WorkDetail', component: () => import('../views/work/WorkDetail.vue'), meta: { layout: 'detail' } },
     {
@@ -120,18 +118,6 @@ const routes = [
       component: () => import('../views/treasure/TreasureDetail.vue')
     },
     {
-      path: 'issues',
-      name: 'IssueList',
-      component: () => import('../views/issue/IssueList.vue')
-    },
-    {
-      path: 'issues/:id',
-      name: 'IssueDetail',
-      meta: { layout: 'detail' },
-      component: () => import('../views/issue/IssueDetail.vue'),
-      props: true
-    },
-    {
       path: 'experiments',
       name: 'ExperimentList',
       component: () => import('../views/experiment/ExperimentList.vue')
@@ -178,7 +164,7 @@ const routes = [
     },
     {
       path: '', // 預設導向總覽
-      redirect: 'overview'
+      redirect: '/board/today'
     }
   ]},
   // 3. 補上 404 頁面（選用，增加體驗）
@@ -187,6 +173,12 @@ const routes = [
     redirect: '/'
   }
 ]
+
+for (const route of routes) {
+  for (const child of route.children ?? []) {
+    child.meta = { ...child.meta, workspace: child.meta?.workspace ?? workspaceForPath('/' + child.path) }
+  }
+}
 
 const router = createRouter({
     history: createWebHistory(),
@@ -228,16 +220,20 @@ router.beforeEach((to, _from) => {
 
   // 1. 該頁面需要登入，但使用者沒有 token -> 踢回登入頁
   if (requiresAuth && !tokenValid) {
-    return { name: 'Login' };
+    return { name: 'Login', query: { redirect: to.fullPath } };
   }
   // 2. 該頁面僅限訪客（如登入/註冊），但使用者已有 token -> 導回首頁
   else if (isGuestOnly && tokenValid) {
-    return { name: 'Overview' };
+    return resolveAppEntry(to.query.redirect);
   }
   // 3. 其餘放行
   else {
     return;
   }
 });
+
+export function resolveAppEntry(target: unknown): string {
+  return safeEntry(target, (path) => router.resolve(path).matched.some(record => !record.path.includes(':pathMatch')))
+}
 
 export default router;

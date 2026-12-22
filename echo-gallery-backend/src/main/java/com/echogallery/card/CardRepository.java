@@ -203,27 +203,7 @@ public interface CardRepository extends JpaRepository<Card, Long>, JpaSpecificat
             @Param("startAt") ZonedDateTime startAt,
             @Param("endAt") ZonedDateTime endAt);
 
-    @Query("""
-            SELECT COUNT(c)
-            FROM Card c
-            WHERE c.user.id = :userId
-              AND c.createdAt < :periodStartAt
-              AND (
-                  (c.lastOpenAt >= :periodStartAt AND c.lastOpenAt < :periodEndAt)
-                  OR EXISTS (
-                      SELECT reference.id
-                      FROM ExperimentRecordReference reference
-                      WHERE reference.card = c
-                        AND reference.kind = com.echogallery.experiment.ExperimentRecordReference.Kind.CARD
-                        AND reference.createdAt >= :periodStartAt
-                        AND reference.createdAt < :periodEndAt
-                  )
-              )
-            """)
-    long countReengagedByUserId(
-            @Param("userId") Long userId,
-            @Param("periodStartAt") ZonedDateTime periodStartAt,
-            @Param("periodEndAt") ZonedDateTime periodEndAt);
+
 
     @Query("""
             SELECT DISTINCT c

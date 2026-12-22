@@ -102,13 +102,13 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
         mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
                         "/api/experiments/{experimentId}/records/{recordId}/topics", experimentId, recordId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"topicIds\":[%d]}".formatted(topicId)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"topicIds\":[%d],\"expectedVersion\":0}".formatted(topicId)))
                 .andExpect(status().isOk());
         long workId = works.findAll().stream().filter(work -> work.getUser().getId().equals(session.userId()))
                 .findFirst().orElseThrow().getId();
         mvc.perform(post("/api/creative-works/{workId}/sources", workId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"sources\":[{\"recordId\":%d}]}".formatted(recordId)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":0,\"sources\":[{\"kind\":\"RECORD\",\"recordId\":%d}]}".formatted(recordId)))
                 .andExpect(status().isOk());
         assertThat(workSources.existsByRecordId(recordId)).isTrue();
 
@@ -145,17 +145,17 @@ class DemoSessionIntegrationTests extends IntegrationTestBase {
     }
 
     @Test
-    void resetClearsCardReferencesBeforeRemovingTheRecord() throws Exception {
+    void resetClearsMaterialLinksBeforeRemovingTheRecord() throws Exception {
         DemoSession session = start("tech");
         long experimentId = createExperiment(session.token(), "Reference cleanup");
         long recordId = createRecord(session.token(), experimentId, "Reference record");
         long cardId = cards.findAllByUserId(session.userId()).getFirst().getId();
 
-        mvc.perform(post("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"kind\":\"CARD\",\"cardId\":%d}".formatted(cardId)))
-                .andExpect(status().isCreated());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/experiments/{e}/records/{r}", experimentId, recordId)
+                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token())).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(java.util.Map.of("title", "Reference record", "recordedOn", "2026-11-21", "understandingNode", false, "methodCandidate", false, "highlight", "GENERAL", "expectedVersion", 0,
+                                "references", java.util.List.of(java.util.Map.of("url", "https://example.com/card/" + cardId))))))
+                .andExpect(status().isOk());
 
         reset(session.token());
 

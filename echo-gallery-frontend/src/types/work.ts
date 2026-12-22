@@ -1,3 +1,4 @@
+import type { MaterialLink } from './material'
 export type WorkMode = 'INTERNAL' | 'EXTERNAL'
 export type WorkSection = 'FOCUS' | 'IDEAS' | 'MANUSCRIPT'
 export type WorkStage = 'WORKING' | 'FIRST_DRAFT' | 'REVISING' | 'REVISED' | 'SHAREABLE'
@@ -13,7 +14,9 @@ export interface WorkDetail {
   firstCompletedOn: string | null; stageChangedAt: string; shareUrl: string | null; sharedOn: string | null; shareNote: string | null
 }
 export interface WorkInfo { title: string; description: string | null; experimentId: number | null; editorMode: WorkMode; externalUrl: string | null }
-export interface WorkSource { id: number | null; cardId: number | null; recordId: number | null; title: string; text: string; tryText?: string | null; discovery?: string | null; experimentId: number | null; experimentTitle: string | null; archived: boolean }
-export interface WorkUsage { cardId: number | null; recordId: number | null; workId: number; title: string; archived: boolean }
+export interface WorkSource { id: number | null; kind: 'LINK' | 'RECORD'; material: MaterialLink | null; recordId: number | null; title: string; text: string; tryText?: string | null; discovery?: string | null; experimentId: number | null; experimentTitle: string | null; archived: boolean }
+export type WorkSourceInput = { kind: 'LINK'; material: MaterialLink } | { kind: 'RECORD'; recordId: number }
+export interface WorkSources { version: number; items: WorkSource[] }
+export interface WorkUsage { recordId: number; workId: number; title: string; archived: boolean }
 export interface WorkPage<T> { content: T[]; totalPages: number; totalElements: number; page: number; size: number }
 export interface ExperimentOption { id: number; title: string; archived: boolean }

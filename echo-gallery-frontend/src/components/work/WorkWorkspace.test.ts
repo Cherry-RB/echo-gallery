@@ -12,7 +12,7 @@ import { workDrafts } from '../../utils/workDrafts'
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
 const navigation = vi.hoisted(() => ({ push: vi.fn() }))
 vi.mock('vue-router', () => ({ useRoute: () => route, useRouter: () => ({ push: navigation.push, beforeEach: () => vi.fn() }), onBeforeRouteLeave: vi.fn(), onBeforeRouteUpdate: vi.fn() }))
-vi.mock('../../utils/api/workApi', () => ({ workApi: { sources: vi.fn().mockResolvedValue([]), body: vi.fn(), section: vi.fn(), update: vi.fn() } }))
+vi.mock('../../utils/api/workApi', () => ({ workApi: { sources: vi.fn().mockResolvedValue({ version: 0, items: [] }), body: vi.fn(), section: vi.fn(), update: vi.fn() } }))
 vi.mock('../../utils/api/request', () => ({ default: vi.fn() }))
 vi.mock('../../utils/api/treasureApi', () => ({ treasureApi: { list: vi.fn().mockResolvedValue({ content: [] }) } }))
 const clients: QueryClient[] = [], wrappers: ReturnType<typeof mount>[] = []
@@ -101,16 +101,16 @@ describe('作品工作區模式與封存', () => {
   })
 
   it('參考素材整塊可閱讀，長篇下一步使用共用展開元件', async () => {
-    const source = { id: 6, cardId: 7, recordId: null, title: '來源卡片', text: '', experimentId: null, experimentTitle: null, archived: false }
-    vi.mocked(workApi.sources).mockResolvedValueOnce([source])
+    const source = { id: 6, kind: 'RECORD' as const, material: null, recordId: 7, title: '來源卡片', text: '', experimentId: null, experimentTitle: null, archived: false }
+    vi.mocked(workApi.sources).mockResolvedValueOnce({ version: 0, items: [source] })
     const d = structuredClone(base); d.work.nextStep = '下一步'.repeat(200)
     const wrapper = render(d)
     await vi.waitFor(() => expect(wrapper.find('.work-source').exists()).toBe(true))
     expect(wrapper.get('.work-source').text()).not.toContain('閱讀全文')
-    await wrapper.get('.work-source').trigger('keydown.enter')
+    await wrapper.get('.work-source-title').trigger('click')
     expect(wrapper.findComponent(WorkSourceReadingDialog).props('source')).toEqual(source)
     expect(wrapper.findComponent(ExpandableText).props()).toMatchObject({ content: d.work.nextStep, lines: 3 })
-    expect(wrapper.findAll('.work-disclosure > summary button').map(button => button.text())).toEqual(['加入來源', '編輯分享資訊'])
+    expect(wrapper.findAll('.work-disclosure > summary button').map(button => button.text())).toEqual(['素材連結', '探索紀錄', '編輯分享資訊'])
   })
   it('正文儲存成功後同步詳情字元數，並讓總覽與列表重新取得摘要', async () => {
     const saved = { body: '新稿😀', bodyVersion: 1, editedAt: '2026-10-22T10:00:00Z' }

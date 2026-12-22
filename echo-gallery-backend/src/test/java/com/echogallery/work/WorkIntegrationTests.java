@@ -33,6 +33,7 @@ class WorkIntegrationTests extends IntegrationTestBase {
     @Autowired CardRepository cards;
     @Autowired UserRepository users;
     @Autowired ExperimentRepository experiments;
+    @Autowired ExperimentRecordRepository records;
     @Autowired jakarta.persistence.EntityManager em;
     @Autowired DemoSessionService demo;
     @Autowired Clock clock;
@@ -111,41 +112,40 @@ class WorkIntegrationTests extends IntegrationTestBase {
         send(get(ROOT + "/{id}", id), token, null).andExpect(jsonPath("$.body").value("")).andExpect(jsonPath("$.ideas").value("# 構思\n  原樣")).andExpect(jsonPath("$.manuscript").value(longText));
     }
     @Test void sourcesRemainIndependentAndDeleteSafely() throws Exception {
-        String token = register(); long work = create(token, "跨域素材");
-        // 從作品取得真正 owner，不以範例 ID 推測歸屬。
+        String token = register(); long work = create(token, "泛用素材");
         var user = works.findById(work).orElseThrow().getUser();
         var card = cards.saveAndFlush(Card.builder().user(user).title("封存素材").type("note").content("卡片全文").isArchived(true).build());
         var exp = new Experiment(); exp.setUser(user); exp.setTitle("來源實驗"); exp.setArchived(true); exp = experiments.saveAndFlush(exp);
-        var payload = Map.of("sources", List.of(Map.of("cardId", card.getId())));
-        send(post(ROOT + "/{id}/sources", work), token, payload).andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1));
-        send(post(ROOT + "/{id}/sources", work), token, payload).andExpect(jsonPath("$.length()").value(1));
+        String url = "https://example.com/card/" + card.getId();
+        var payload = Map.of("expectedVersion", 0, "sources", List.of(Map.of("kind", "LINK", "material", Map.of("url", url))));
+        send(post(ROOT + "/{id}/sources", work), token, payload).andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(1));
+        send(post(ROOT + "/{id}/sources", work), token, payload).andExpect(status().isConflict());
         send(get(ROOT + "/candidates").param("kind", "RECORD"), token, null).andExpect(status().isBadRequest());
-        send(get(ROOT + "/usages").param("cardIds", card.getId().toString()), token, null).andExpect(jsonPath("$[0].workId").value(work));
-        send(get(ROOT + "/{id}", work), token, null).andExpect(jsonPath("$.work.experimentId").isEmpty()).andExpect(jsonPath("$.body").value(""));
-        send(put(ROOT + "/{id}", work), token, Map.of("title", "跨域素材", "editorMode", "INTERNAL", "experimentId", exp.getId())).andExpect(status().isOk());
-        send(put(ROOT + "/{id}/body", work), token, Map.of("body", "已貼入的文字仍保留", "expectedVersion", 0)).andExpect(status().isOk());
+        send(get(ROOT + "/usages").param("cardIds", card.getId().toString()), token, null).andExpect(status().isGone());
+        send(put(ROOT + "/{id}", work), token, Map.of("title", "泛用素材", "editorMode", "INTERNAL", "experimentId", exp.getId())).andExpect(status().isOk());
+        send(put(ROOT + "/{id}/body", work), token, Map.of("body", "作品自己的內容", "expectedVersion", 0)).andExpect(status().isOk());
         em.flush(); em.clear();
         cards.delete(card); experiments.delete(exp); em.flush(); em.clear();
-        assertThat(sources.findByWorkIdOrderByIdDesc(work)).isEmpty();
-        assertThat(works.findById(work)).isPresent();
-        send(get(ROOT + "/{id}", work), token, null).andExpect(jsonPath("$.work.experimentId").isEmpty()).andExpect(jsonPath("$.body").value("已貼入的文字仍保留"));
+        assertThat(sources.findByWorkIdOrderByIdDesc(work)).hasSize(1);
+        send(get(ROOT + "/{id}/sources", work), token, null).andExpect(status().isOk()).andExpect(jsonPath("$.items[0].material.url").value(url));
+        send(get(ROOT + "/{id}", work), token, null).andExpect(jsonPath("$.work.experimentId").isEmpty()).andExpect(jsonPath("$.body").value("作品自己的內容"));
     }
     @Test void temporaryRecordsCannotBeAddedToWorkSources() throws Exception {
-        String token = register(); long work = create(token, "卡片素材");
+        String token = register(); long work = create(token, "紀錄來源");
         send(get(ROOT + "/candidates").param("kind", "RECORD"), token, null).andExpect(status().isBadRequest());
-        send(post(ROOT + "/{id}/sources", work), token, Map.of("sources", List.of(Map.of("recordId", 999L))))
+        send(post(ROOT + "/{id}/sources", work), token, Map.of("expectedVersion", 0, "sources", List.of(Map.of("kind", "RECORD", "recordId", 999L))))
                 .andExpect(status().isBadRequest());
-        send(get(ROOT + "/{id}/sources", work), token, null).andExpect(jsonPath("$.length()").value(0));
+        send(get(ROOT + "/{id}/sources", work), token, null).andExpect(jsonPath("$.items.length()").value(0));
     }
     @Test void namedQueriesBindWithoutCompilerParameterNamesAndKeepOwnerIsolation() throws Exception {
         String token = register(), otherToken = register();
         long workId = create(token, "引用綁定測試"), otherWorkId = create(otherToken, "其他帳號作品");
         var work = works.findById(workId).orElseThrow();
         var otherWork = works.findById(otherWorkId).orElseThrow();
-        var card = cards.saveAndFlush(Card.builder().user(work.getUser()).title("隔離引用素材").type("note").build());
-        var otherCard = cards.saveAndFlush(Card.builder().user(otherWork.getUser()).title("其他帳號素材").type("note").build());
-        var source = new WorkSource(); source.setWork(work); source.setCard(card); sources.saveAndFlush(source);
-        var otherSource = new WorkSource(); otherSource.setWork(otherWork); otherSource.setCard(otherCard); sources.saveAndFlush(otherSource);
+        var record = sourceRecord(work.getUser(), "隔離來源紀錄");
+        var otherRecord = sourceRecord(otherWork.getUser(), "其他帳號來源紀錄");
+        var source = new WorkSource(); source.setWork(work); source.setKind(WorkSource.Kind.RECORD); source.setRecord(record); sources.saveAndFlush(source);
+        var otherSource = new WorkSource(); otherSource.setWork(otherWork); otherSource.setKind(WorkSource.Kind.RECORD); otherSource.setRecord(otherRecord); sources.saveAndFlush(otherSource);
         Long owner = work.getUser().getId();
         var sourceType = withoutParameterNames(WorkSourceRepository.class);
         var workType = withoutParameterNames(CreativeWorkRepository.class);
@@ -155,15 +155,15 @@ class WorkIntegrationTests extends IntegrationTestBase {
         workFactory.setBeanClassLoader(workType.getClassLoader());
         var sourceRepository = sourceFactory.getRepository(sourceType);
         var workRepository = workFactory.getRepository(workType);
-        var selected = (List<?>) sourceType.getMethod("usages", Long.class, List.class)
-                .invoke(sourceRepository, owner, List.of(card.getId(), otherCard.getId()));
+        var selected = (List<?>) sourceType.getMethod("recordUsages", Long.class, List.class)
+                .invoke(sourceRepository, owner, List.of(record.getId(), otherRecord.getId()));
         assertThat(selected).hasSize(1);
         assertThat(((WorkSource) selected.getFirst()).getWork().getId()).isEqualTo(workId);
-        assertThat((List<?>) sourceType.getMethod("usages", Long.class, List.class)
-                .invoke(sourceRepository, owner, List.of(otherCard.getId()))).isEmpty();
-        send(get(ROOT + "/usages").param("cardIds", card.getId() + "," + otherCard.getId()), token, null)
+        assertThat((List<?>) sourceType.getMethod("recordUsages", Long.class, List.class)
+                .invoke(sourceRepository, owner, List.of(otherRecord.getId()))).isEmpty();
+        send(get(ROOT + "/usages").param("recordIds", record.getId() + "," + otherRecord.getId()), token, null)
                 .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
-                .andExpect(jsonPath("$[0].cardId").value(card.getId())).andExpect(jsonPath("$[0].workId").value(workId));
+                .andExpect(jsonPath("$[0].recordId").value(record.getId())).andExpect(jsonPath("$[0].workId").value(workId));
         sourceType.getMethod("deleteOwner", Long.class).invoke(sourceRepository, owner);
         workType.getMethod("deleteOwner", Long.class).invoke(workRepository, owner);
         em.flush(); em.clear();
@@ -171,9 +171,16 @@ class WorkIntegrationTests extends IntegrationTestBase {
         assertThat(works.existsById(otherWorkId)).isTrue();
         assertThat(sources.findByWorkIdOrderByIdDesc(workId)).isEmpty();
         assertThat(sources.findByWorkIdOrderByIdDesc(otherWorkId)).hasSize(1);
-        assertThat(cards.existsById(card.getId())).isTrue();
+        assertThat(records.existsById(record.getId())).isTrue();
     }
 
+    private ExperimentRecord sourceRecord(com.echogallery.user.User owner, String title) {
+        var experiment = new Experiment(); experiment.setUser(owner); experiment.setTitle(title);
+        experiment = experiments.saveAndFlush(experiment);
+        return records.saveAndFlush(new ExperimentRecord(experiment, UUID.randomUUID(), "test-payload",
+                new ExperimentRecordDraft(new ExperimentRecordText(title, "來源紀錄內容"), LocalDate.now(clock),
+                        false, false, ExperimentRecordDraft.Highlight.GENERAL)));
+    }
     // 重用既有 ASM 測試方式，驗證 IDE 未使用 -parameters 時的真實查詢與清理行為。
     private Class<?> withoutParameterNames(Class<?> repository) throws Exception {
         byte[] bytecode;
@@ -198,11 +205,10 @@ class WorkIntegrationTests extends IntegrationTestBase {
         String a = register(), b = register(); long work = create(a, "私人作品"), other = create(b, "他人作品");
         send(get(ROOT + "/{id}", work), b, null).andExpect(status().isNotFound());
         send(delete(ROOT + "/{id}", work), b, null).andExpect(status().isNotFound());
-        var card = cards.saveAndFlush(Card.builder().user(works.findById(other).orElseThrow().getUser()).type("note").title("私有卡片").build());
-        send(post(ROOT + "/{id}/sources", work), a, Map.of("sources", List.of(Map.of("cardId", card.getId())))).andExpect(status().isNotFound());
-        long count = works.count();
-        assertThat(count).isEqualTo(2);
-        send(get(ROOT + "/candidates").param("kind", "CARD").param("keyword", "私有卡片"), a, null).andExpect(jsonPath("$.totalElements").value(0));
+        var record = sourceRecord(works.findById(other).orElseThrow().getUser(), "私有紀錄");
+        send(post(ROOT + "/{id}/sources", work), a, Map.of("expectedVersion", 0, "sources", List.of(Map.of("kind", "RECORD", "recordId", record.getId())))).andExpect(status().isBadRequest());
+        assertThat(works.count()).isEqualTo(2);
+        send(get(ROOT + "/candidates").param("kind", "CARD"), a, null).andExpect(status().isGone());
     }
     @Test void newTreasureAndUnlinkKeepIndependentLifecycles() throws Exception {
         String token = register(); long work = create(token, "獨立成果");
@@ -264,7 +270,7 @@ class WorkIntegrationTests extends IntegrationTestBase {
         send(put(ROOT + "/{id}/body", work), token, Map.of("body", "示範續寫", "expectedVersion", 0)).andExpect(status().isOk());
         var userBeforeReset = users.findById(owner).orElseThrow();
         var card = cards.saveAndFlush(Card.builder().user(userBeforeReset).type("note").title("隔離 Demo 素材").build());
-        send(post(ROOT + "/{id}/sources", work), token, Map.of("sources", List.of(Map.of("cardId", card.getId())))).andExpect(status().isOk());
+        send(post(ROOT + "/{id}/sources", work), token, Map.of("expectedVersion", 0, "sources", List.of(Map.of("kind", "LINK", "material", Map.of("url", "https://example.com/card/" + card.getId()))))).andExpect(status().isOk());
         send(put(ROOT + "/{id}/stage", work), token, Map.of("stage", "SHAREABLE")).andExpect(status().isOk());
         send(post(ROOT + "/{id}/treasure", work), token, Map.of("title", "Demo 入藏", "acquiredOn", LocalDate.now(clock).toString())).andExpect(status().isOk());
         send(post("/api/auth/demo-sessions/reset"), token, null).andExpect(status().isOk());

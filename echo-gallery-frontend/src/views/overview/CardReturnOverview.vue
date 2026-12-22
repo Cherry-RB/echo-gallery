@@ -4,12 +4,11 @@ import { computed } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
 import { InfoFilled } from '@element-plus/icons-vue'
 import PageHeader from '../../components/ui/PageHeader.vue'
-import OverviewNavigation from '../../components/overview/OverviewNavigation.vue'
-import { overviewApi } from '../../utils/api/overviewApi'
+import { cardReturnApi } from '../../utils/api/cardReturnApi'
 
 const { data: overview, isLoading, isError, refetch } = useQuery({
-  queryKey: ['overview', 'card-return'],
-  queryFn: overviewApi.getCardReturnOverview,
+  queryKey: ['collection', 'card-return'],
+  queryFn: cardReturnApi.get,
 })
 
 const snapshot = computed(() => overview.value)
@@ -53,7 +52,6 @@ const snoozeBands = computed(() => (snapshot.value?.snoozeBands ?? []).map(item 
 <template>
   <section class="card-return-page app-page app-page--workspace">
     <PageHeader class="page-header" title="回流狀態" description="有些收藏正等待回流，有些暫時歇下。看看卡片如今的狀態與回流安排。">
-      <template #actions><OverviewNavigation /></template>
     </PageHeader>
 
     <div v-if="isLoading" class="overview-state">正在整理卡片與回流資料…</div>

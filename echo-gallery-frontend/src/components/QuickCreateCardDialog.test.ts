@@ -9,7 +9,7 @@ const createCard = vi.fn()
 const createPending = ref(false)
 
 vi.mock('vue-router', () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: vi.fn(), beforeEach: () => vi.fn() }),
 }))
 
 vi.mock('../utils/useCardStatus', () => ({

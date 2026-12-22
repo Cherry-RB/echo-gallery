@@ -112,5 +112,8 @@ public class ExperimentRecord {
     public void setLinkedTaskCard(ExperimentTaskCard linkedTaskCard) {
         this.linkedTaskCard = linkedTaskCard;
     }
+    public void touch(ZonedDateTime now) {
+        updatedAt = updatedAt != null && !now.isAfter(updatedAt) ? updatedAt.plusNanos(1000) : now;
+    }
     public void setLinkedTemplate(ExperimentTemplate template) { this.linkedTemplate = template; }
 }

@@ -14,6 +14,7 @@ import com.echogallery.treasure.Treasure;
 @Entity @Table(name = "creative_works", indexes = @Index(name = "idx_work_owner_edited", columnList = "user_id,edited_at"))
 @Getter @Setter
 public class CreativeWork {
+    @Column(name = "sources_version", nullable = false) private long sourcesVersion;
     public enum Mode { INTERNAL, EXTERNAL }
     public enum Section { FOCUS, IDEAS, MANUSCRIPT }
     public enum Stage { WORKING, FIRST_DRAFT, REVISING, REVISED, SHAREABLE }

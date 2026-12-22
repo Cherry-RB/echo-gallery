@@ -1,7 +1,5 @@
 export interface SidebarStats {
   totalCards: number;
-  totalIssues: number;
-  unfinishedIssues: number;
   highSnoozeCards: number;
 }
 

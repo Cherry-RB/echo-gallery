@@ -7,7 +7,7 @@ import type { WorkSource } from '../../types/work'
 const api = vi.hoisted(() => ({ getCard: vi.fn() }))
 vi.mock('../../utils/api/cardApi', () => ({ cardApi: api }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }) }))
-const source: WorkSource = { id: 1, cardId: null, recordId: 2, title: '2026-10-22', text: '只有發現\n\n第二段', tryText: null, discovery: '只有發現\n\n第二段', experimentId: 3, experimentTitle: '寫作', archived: false }
+const source: WorkSource = { id: 1, kind: 'RECORD', material: null, recordId: 2, title: '2026-10-22', text: '只有發現\n\n第二段', tryText: null, discovery: '只有發現\n\n第二段', experimentId: 3, experimentTitle: '寫作', archived: false }
 const clients: QueryClient[] = [], wrappers: ReturnType<typeof mount>[] = []
 function render(value: WorkSource) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }); clients.push(client)
@@ -46,9 +46,10 @@ describe('共用素材原文閱讀', () => {
     expect(wrapper.get('section[aria-label="發現"]').text()).toContain('真正發現')
     expect(wrapper.get('section[aria-label="發現"]').text()).not.toContain('第二段')
   })
-  it('卡片尚未載入時仍停用複製', () => {
-    api.getCard.mockReturnValueOnce(new Promise(() => {}))
-    const wrapper = render({ ...source, cardId: 7, recordId: null })
-    expect(wrapper.findAll('button').find(b => b.text() === '複製內容')!.attributes('disabled')).toBeDefined()
+  it('網址素材直接顯示連結，不向收藏查詢內容', () => {
+    const wrapper = render({ ...source, kind: 'LINK', recordId: null, material: { url: 'https://example.com/card/7', label: '泛用素材', note: '原樣保留' } })
+    expect(wrapper.get('a[href="https://example.com/card/7"]').text()).toBe('泛用素材')
+    expect(wrapper.text()).toContain('原樣保留')
+    expect(api.getCard).not.toHaveBeenCalled()
   })
 })

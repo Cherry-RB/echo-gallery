@@ -13,7 +13,6 @@ import type {
   ExperimentRecordRequest,
   ExperimentTopicDto,
   ExperimentRecordReferenceDto,
-  ExperimentRecordReferenceRequest,
   ExperimentTemplateDto,
   ExperimentTemplatePreset,
 } from '../../types/experiment'
@@ -26,9 +25,6 @@ export const experimentApi = {
   updateTemplate(id: number, data: { experimentId: number; method: string; preset: ExperimentTemplatePreset; expectedVersion: number }): Promise<ExperimentTemplateDto> { return request({ url: `/experiment-templates/${id}`, method: 'PUT', data }) },
   setTemplateState(id: number, kind: 'archive' | 'pin', value: boolean, expectedVersion: number): Promise<ExperimentTemplateDto> { return request({ url: `/experiment-templates/${id}/${kind}`, method: 'PUT', data: { value, expectedVersion } }) },
   deleteTemplate(id: number, expectedVersion: number): Promise<void> { return request({ url: `/experiment-templates/${id}`, method: 'DELETE', params: { expectedVersion } }) },
-  getCardRecordReferences(cardId: string | number): Promise<Array<{ referenceId: number; recordId: number; experimentId: number; experimentTitle: string; recordTitle: string; experimentArchived: boolean }>> {
-    return request({ url: `/cards/${cardId}/experiment-record-references`, method: 'GET' })
-  },
   getExperiments(archived: false | true | 'all' = false, page = 0, size = 20): Promise<PageResponse<ExperimentDto>> {
     return request({ url: '/experiments', method: 'GET', params: { archived, page, size } })
   },
@@ -57,9 +53,6 @@ export const experimentApi = {
   createRecord(experimentId: number, data: ExperimentRecordRequest): Promise<ExperimentRecordDto> {
     return request({ url: `/experiments/${experimentId}/records`, method: 'POST', data })
   },
-  createRecordFromCard(experimentId: number, cardId: number, record: ExperimentRecordRequest): Promise<ExperimentRecordDto> {
-    return request({ url: `/experiments/${experimentId}/records/from-card`, method: 'POST', data: { cardId, record } })
-  },
   updateRecord(experimentId: number, recordId: number, data: ExperimentRecordRequest): Promise<ExperimentRecordDto> {
     return request({ url: `/experiments/${experimentId}/records/${recordId}`, method: 'PUT', data })
   },
@@ -67,8 +60,6 @@ export const experimentApi = {
     return request({ url: `/experiments/${experimentId}/records/${recordId}`, method: 'DELETE', params: { expectedVersion } })
   },
   getRecordReferences(experimentId: number, recordId: number): Promise<ExperimentRecordReferenceDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/references`, method: 'GET' }) },
-  createRecordReference(experimentId: number, recordId: number, data: ExperimentRecordReferenceRequest): Promise<ExperimentRecordReferenceDto> { return request({ url: `/experiments/${experimentId}/records/${recordId}/references`, method: 'POST', data }) },
-  deleteRecordReference(experimentId: number, recordId: number, referenceId: number): Promise<void> { return request({ url: `/experiments/${experimentId}/records/${recordId}/references/${referenceId}`, method: 'DELETE' }) },
   getTopics(experimentId: number): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/topics`, method: 'GET' }) },
   createTopic(experimentId: number, name: string, description?: string): Promise<ExperimentTopicDto> { return request({ url: `/experiments/${experimentId}/topics`, method: 'POST', data: { name, description } }) },
   renameTopic(experimentId: number, topicId: number, name: string, description?: string): Promise<ExperimentTopicDto> { return request({ url: `/experiments/${experimentId}/topics/${topicId}`, method: 'PUT', data: { name, description } }) },
@@ -76,7 +67,7 @@ export const experimentApi = {
   reorderTopics(experimentId: number, topicIds: number[]): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/topics/order`, method: 'PUT', data: { topicIds } }) },
   deleteTopic(experimentId: number, topicId: number): Promise<void> { return request({ url: `/experiments/${experimentId}/topics/${topicId}`, method: 'DELETE' }) },
   getRecordTopics(experimentId: number, recordId: number): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/topics`, method: 'GET' }) },
-  setRecordTopics(experimentId: number, recordId: number, topicIds: number[]): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/topics`, method: 'PUT', data: { topicIds } }) },
+  setRecordTopics(experimentId: number, recordId: number, topicIds: number[], expectedVersion: number): Promise<ExperimentTopicDto[]> { return request({ url: `/experiments/${experimentId}/records/${recordId}/topics`, method: 'PUT', data: { topicIds, expectedVersion } }) },
   getExploration(experimentId: number): Promise<ExperimentExplorationDto> {
     return request({ url: `/experiments/${experimentId}/activity`, method: 'GET' })
   },

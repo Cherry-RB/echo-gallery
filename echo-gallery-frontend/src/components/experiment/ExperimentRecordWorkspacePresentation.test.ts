@@ -68,12 +68,12 @@ describe('探索紀錄工作區', () => {
     expect(wrapper.emitted('edit')).toHaveLength(1)
   })
 
-  it('閱讀中的收藏卡片參考使用卡片詳情路由', async () => {
-    api.getRecordReferences.mockResolvedValueOnce([{ id: 4, kind: 'CARD', cardId: 12, title: '參考卡片', createdAt: '2026-11-21T01:00:00Z' }])
+  it('閱讀中的素材使用完整網址而不查詢收藏', async () => {
+    api.getRecordReferences.mockResolvedValueOnce([{ id: 4, url: 'https://example.com/card/12', label: '參考素材', note: null, createdAt: '2026-11-21T01:00:00Z' }])
     const wrapper = mount(Reader, { props: { modelValue: true, record, experimentId: 8 }, global: { plugins: [ElementPlus], stubs: { AppDialog: dialogStub, UseForWork: true, RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } } } })
     wrappers.push(wrapper)
     await flushPromises()
-    expect(wrapper.get('.reference-list a').attributes('href')).toBe('/card/12')
+    expect(wrapper.get('.reference-list a').attributes('href')).toBe('https://example.com/card/12')
   })
 
   it('再記一筆建立空白草稿，不帶入已移除的做法欄位', async () => {
@@ -126,9 +126,9 @@ describe('探索紀錄工作區', () => {
     expect(editorWrapper.props('references')).toBeUndefined()
     expect(editorWrapper.props('referencesLoading')).toBe(true)
 
-    resolveReferences([{ id: 4, kind: 'CARD', cardId: 12, title: '參考卡片標題', url: null, label: null, createdAt: '2026-11-21T01:00:00Z' }])
+    resolveReferences([{ id: 4, url: 'https://example.com/card/12', label: '參考素材', note: null, createdAt: '2026-11-21T01:00:00Z' }])
     await flushPromises()
-    expect(editorWrapper.props('references')).toEqual([expect.objectContaining({ cardId: 12, title: '參考卡片標題' })])
+    expect(editorWrapper.props('references')).toEqual([expect.objectContaining({ url: 'https://example.com/card/12', label: '參考素材' })])
     expect(editorWrapper.props('referencesLoading')).toBe(false)
   })
 

@@ -77,13 +77,13 @@ describe('總覽成果行動入口', () => {
     expect(state.push).toHaveBeenCalledWith({ name: 'ExperimentDetail', params: { id: 1 } })
   })
 
-  it('沒有展品時仍顯示提醒，並使用單欄版面', async () => {
-    const wrapper = render([], 0, 0, { attentionSignals: [{ key: 'processing', cardCount: 2 }] })
+  it('探索總覽僅呈現探索創作統計，不顯示收藏提醒', async () => {
+    const wrapper = render([], 0, 0)
     await flushPromises()
-    expect(wrapper.find('#overview-treasure-title').exists()).toBe(false)
-    expect(wrapper.get('.action-grid').classes()).toContain('action-grid--single')
-    await wrapper.get('.attention-item button').trigger('click')
-    expect(state.push).toHaveBeenCalledWith('/overview/cards')
+    expect(wrapper.find('.attention-panel').exists()).toBe(false)
+    expect(wrapper.findAll('.current-stat')).toHaveLength(3)
+    expect(wrapper.text()).not.toContain('今日回流')
+    expect(wrapper.text()).not.toContain('待整理卡片')
   })
 
   it('沒有試煉與只有未來規劃的展品仍顯示成果摘要，不誤列為目前試煉', async () => {

@@ -22,13 +22,7 @@ export interface CardSearchParams {
     size?: number;
 }
 
-export interface PageResponse<T> {
-    content: T[];
-    page: number;
-    size: number;
-    totalElements: number;
-    totalPages: number;
-}
+export type { PageResponse } from './common'
 
 export interface RandomCardPageResponse {
     content: CardDto[];
@@ -90,7 +84,7 @@ export interface CardDto {
     // 詳細內容，用於詳情頁
     content?: string;
     // 使用者為什麼收藏這張卡
-    
+
     // 瀑布流顯示開關
     showContentPreview: boolean;
 
@@ -103,7 +97,7 @@ export interface CardDto {
     // 回流設定
     intervalDays: number | null; // 卡片出現頻率(天)
     nextShowAt: string | null; // 下一次出現的日期
-    
+
     // 使用者互動 (詳情/link)
     lastOpenAt? : string | null; // 上一次被使用者點開詳情 / link 的日期
     lastOfferedAt?: string | null;

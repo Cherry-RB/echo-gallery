@@ -14,7 +14,7 @@ vi.mock('../../utils/api/treasureApi', () => ({ treasureApi: api }))
 vi.mock('../../utils/api/cardApi', () => ({ cardApi: { searchCards: api.cards } }))
 vi.mock('../../utils/api/experimentApi', () => ({ experimentApi: { getExperiments: api.experiments } }))
 vi.mock('../../utils/api/workApi', () => ({ workApi: { fromTreasure: api.works, treasureCandidates: api.workCandidates, replaceTreasureWorks: api.replaceWorks } }))
-vi.mock('element-plus', () => ({ ElMessage: { warning: vi.fn(), success: vi.fn() }, ElMessageBox: { confirm: api.confirm } }))
+vi.mock('element-plus', () => ({ ElMessage: { warning: vi.fn(), success: vi.fn(), error: vi.fn() }, ElMessageBox: { confirm: api.confirm } }))
 
 const stubs = {
   ExpandableText: { props: ['content'], template: '<p>{{ content }}</p>' },
@@ -70,13 +70,13 @@ describe('展品表單互動', () => {
 
   it('來源儲存失敗時保留選擇並顯示錯誤', async () => {
     api.replaceSources.mockRejectedValue({ response: { data: { message: '創作脈絡已變更' } } })
-    const treasure = { id: 3, sourceCards: [], sourceTreasures: [], sourceExperiment: null } as any
+    const treasure = { id: 3, sourcesVersion: 0, materials: [], sourceTreasures: [], sourceExperiment: null } as any
     const wrapper = mount(TreasureSourceDialog, { props: { modelValue: true, treasure }, global: global() })
     await vi.waitFor(() => expect(wrapper.find('.source-options .picker-option').exists()).toBe(true))
     await wrapper.get('.source-options .picker-option').trigger('click')
     await wrapper.get('footer button:last-child').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('創作脈絡已變更'))
-    expect(api.replaceSources).toHaveBeenCalledWith(3, expect.objectContaining({ sourceTreasureIds: [1], expectedTreasureIds: [] }))
+    expect(api.replaceSources).toHaveBeenCalledWith(3, expect.objectContaining({ sourceTreasureIds: [1], expectedSourcesVersion: 0 }))
     expect(wrapper.emitted('update:modelValue')).toBeUndefined()
     expect(wrapper.get('.source-summaries').text()).toContain('來源 A')
     wrapper.unmount()
@@ -84,7 +84,7 @@ describe('展品表單互動', () => {
 
   it('編輯展品只提交基本資料，不覆蓋作品及來源', async () => {
     api.update.mockResolvedValue({ id: 1, title: '系列' })
-    const treasure = { id: 1, title: '系列', description: '', artifactUrl: '', coverImageUrl: '', acquiredOn: '2026-01-01', sourceCards: [{ id: 10, title: '卡片' }], sourceTreasures: [], sourceExperiment: null } as any
+    const treasure = { id: 1, title: '系列', description: '', artifactUrl: '', coverImageUrl: '', acquiredOn: '2026-01-01', materials: [{ id: 10, title: '卡片' }], sourceTreasures: [], sourceExperiment: null } as any
     const wrapper = mount(TreasureFormDialog, { props: { modelValue: true, treasure }, global: global() })
     await wrapper.get('footer button:last-child').trigger('click')
     await vi.waitFor(() => expect(api.update).toHaveBeenCalledOnce())
@@ -97,7 +97,7 @@ describe('展品表單互動', () => {
     const wrapper = mount(TreasureFormDialog, { props: { modelValue: true, sourceExperiment: { id: 21, title: '實驗' } }, global: global() })
     await wrapper.get('input').setValue('成果')
     await wrapper.get('footer button:last-child').trigger('click')
-    await vi.waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ sourceExperimentId: 21, sourceCardIds: [], sourceTreasureIds: [] })))
+    await vi.waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ sourceExperimentId: 21, materials: [], sourceTreasureIds: [] })))
     wrapper.unmount()
   })
   it('來源循環被後端拒絕時保留輸入與開啟狀態', async () => {
@@ -114,7 +114,7 @@ describe('展品表單互動', () => {
   })
 
   it('跨頁來源選取保留先前選項', async () => {
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [], sourceExperiment: null }, global: global() })
     await vi.waitFor(() => expect(wrapper.find('.source-options .picker-option').exists()).toBe(true))
     await wrapper.get('.source-options .picker-option').trigger('click')
     await wrapper.get('.load-more-row button').trigger('click')
@@ -126,7 +126,7 @@ describe('展品表單互動', () => {
   })
   it('價值產出更正保留實際發生日期，不改寫為今天', async () => {
     api.updateYield.mockResolvedValue({ id: 9 })
-    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '再次運用', description: '真實經驗', occurredOn: '2026-08-10', relatedCard: null, createdAt: '', updatedAt: '' } }, global: global() })
+    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '再次運用', description: '真實經驗', occurredOn: '2026-08-10', material: null, version: 0, createdAt: '', updatedAt: '' } }, global: global() })
     await wrapper.get('input').setValue('更正實際經驗')
     await wrapper.get('footer button:last-child').trigger('click')
     await vi.waitFor(() => expect(api.updateYield).toHaveBeenCalledOnce())
@@ -137,21 +137,24 @@ describe('展品表單互動', () => {
 
   it('切換來源種類保留不同種類的選取', async () => {
     api.experiments.mockResolvedValue(page([{ id: 21, title: '實驗 A' }, { id: 22, title: '實驗 B' }]))
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [], sourceExperiment: null }, global: global() })
     await vi.waitFor(() => expect(wrapper.find('.source-options .picker-option').exists()).toBe(true))
     await wrapper.get('.source-options .picker-option').trigger('click')
-    wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'card')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('來源卡片'))
-    await wrapper.get('.source-options .picker-option').trigger('click')
-    wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'experiment')
+    const tabs = wrapper.findComponent({ name: 'ElTabs' })
+    tabs.vm.$emit('update:modelValue', 'material')
+    await flushPromises()
+    await wrapper.findAll('button').find(button => button.text() === '＋素材連結')!.trigger('click')
+    await wrapper.get('.material-editor input').setValue('https://example.com/reference')
+    tabs.vm.$emit('update:modelValue', 'experiment')
     await vi.waitFor(() => expect(wrapper.findAll('.source-options .picker-option')).toHaveLength(2))
     await wrapper.findAll('.source-options .picker-option')[1]!.trigger('click')
-    ;(wrapper.vm as any).confirm()
-    expect(wrapper.emitted('confirm')![0]![0]).toMatchObject({ treasures: [{ id: 1 }], cards: [{ id: 10 }], experiment: { id: 22 } })
+    ;(wrapper.vm as unknown as { confirm: () => void }).confirm()
+    expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({ treasures: [{ id: 1 }], materials: [{ url: 'https://example.com/reference' }], experiment: { id: 22 } })
+    expect(api.cards).not.toHaveBeenCalled()
     wrapper.unmount()
   })
   it('來源選擇不會在確認前寫入', async () => {
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [], sourceExperiment: null }, global: global() })
     await vi.waitFor(() => expect(wrapper.find('.source-options .picker-option').exists()).toBe(true))
     await wrapper.get('.source-options .picker-option').trigger('click')
     expect(wrapper.emitted('confirm')).toBeUndefined()
@@ -216,45 +219,56 @@ describe('展品表單互動', () => {
     await vi.waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ description: 'A😀' })))
     wrapper.unmount()
   })
-  it('相關卡片使用完整摘要且可移除，保存時不保留舊關聯', async () => {
+  it('收益素材可移除，保存時附上原版本並明確清空素材', async () => {
     api.updateYield.mockResolvedValue({ id: 9 })
-    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '產出', description: 'A😀', occurredOn: '2026-08-10', relatedCard: { id: 40, title: '完整的卡片名稱' }, createdAt: '', updatedAt: '' } }, global: global() })
-    expect(wrapper.get('.selection-summary').text()).toContain('完整的卡片名稱')
+    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '產出', description: 'A😀', occurredOn: '2026-08-10', material: { url: 'https://example.com/material/40', label: '完整素材名稱' }, version: 3, createdAt: '', updatedAt: '' } }, global: global() })
+    expect(wrapper.get<HTMLInputElement>('.material-fields input').element.value).toBe('https://example.com/material/40')
     expect(wrapper.get('.app-field-counter').text()).toContain('2 / 50000')
-    expect(wrapper.find('.source-tag').exists()).toBe(false)
-    await wrapper.findAll('button').find(button => button.text() === '移除關聯')!.trigger('click')
-    expect(wrapper.find('.selection-summary').exists()).toBe(false)
+    await wrapper.findAll('button').find(button => button.text() === '移除素材')!.trigger('click')
+    expect(wrapper.find('.material-fields').exists()).toBe(false)
     await wrapper.get('footer button:last-child').trigger('click')
-    await vi.waitFor(() => expect(api.updateYield).toHaveBeenCalledWith(1, 9, expect.objectContaining({ relatedCardId: null })))
+    await vi.waitFor(() => expect(api.updateYield).toHaveBeenCalledWith(1, 9, expect.objectContaining({ material: null, expectedVersion: 3 })))
     wrapper.unmount()
   })
 
-  it('卡片來源可多選並在確認時保留全部選取', async () => {
-    api.cards.mockResolvedValue(page([{ id: 10, title: '來源卡片 A' }, { id: 11, title: '來源卡片 B' }]))
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
-    wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'card')
-    await vi.waitFor(() => expect(wrapper.findAll('.source-options .picker-option')).toHaveLength(2))
-    await wrapper.findAll('.source-options .picker-option')[0]!.trigger('click')
-    await wrapper.findAll('.source-options .picker-option')[1]!.trigger('click')
-    expect(wrapper.findAll('.source-options .picker-option').map(option => option.attributes('aria-pressed'))).toEqual(['true', 'true'])
-    ;(wrapper.vm as unknown as { confirm: () => void }).confirm()
-    expect(wrapper.emitted('confirm')).toEqual([[{ treasures: [], cards: [{ id: 10, title: '來源卡片 A', metadata: expect.any(Array) }, { id: 11, title: '來源卡片 B', metadata: expect.any(Array) }], experiment: null }]])
-    wrapper.unmount()
-  })
-
-  it('卡片來源沿用 Card ID 搜尋，切換種類仍保留已選內容', async () => {
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
-    wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'card')
+  it('展品可暫存多筆網址素材，確認才帶回父表單', async () => {
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [], sourceExperiment: null }, global: global() })
+    wrapper.findComponent({ name: 'ElTabs' }).vm.$emit('update:modelValue', 'material')
     await flushPromises()
-    await wrapper.get('input').setValue('#10')
-    await vi.waitFor(() => expect(api.cards).toHaveBeenCalledWith(expect.objectContaining({ id: 10, archiveStatus: 'ALL' })))
-    expect(api.cards.mock.calls.at(-1)?.[0]).not.toHaveProperty('title')
+    for (const suffix of ['a', 'b']) {
+      await wrapper.findAll('button').find(button => button.text() === '＋素材連結')!.trigger('click')
+      const fields = wrapper.findAll('.material-editor .material-fields')
+      await fields.at(-1)!.get('input').setValue('https://example.com/' + suffix)
+    }
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    ;(wrapper.vm as unknown as { confirm: () => void }).confirm()
+    const saved = wrapper.emitted('confirm')?.[0]?.[0] as { materials: Array<{ url: string }> }
+    expect(saved.materials.map(item => item.url)).toEqual(['https://example.com/a', 'https://example.com/b'])
+    expect(api.cards).not.toHaveBeenCalled()
+    wrapper.unmount()
+  })
+
+  it('切換來源頁籤保留網址與備註草稿，不搜尋收藏', async () => {
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [{ id: 6, url: 'https://example.com/source', note: '原備註' }], sourceExperiment: null }, global: global() })
+    const tabs = wrapper.findComponent({ name: 'ElTabs' })
+    tabs.vm.$emit('update:modelValue', 'material')
+    await flushPromises()
+    await wrapper.get('.material-editor textarea').setValue('修改後備註')
+    tabs.vm.$emit('update:modelValue', 'treasure')
+    await flushPromises()
+    tabs.vm.$emit('update:modelValue', 'material')
+    await flushPromises()
+    expect(wrapper.get<HTMLTextAreaElement>('.material-editor textarea').element.value).toBe('修改後備註')
+    expect(wrapper.emitted('confirm')).toBeUndefined()
+    ;(wrapper.vm as unknown as { confirm: () => void }).confirm()
+    expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({ materials: [{ id: 6, url: 'https://example.com/source', note: '修改後備註' }] })
+    expect(api.cards).not.toHaveBeenCalled()
     wrapper.unmount()
   })
 
   it('續載失敗保留已選與已載入來源，重試後繼續累加', async () => {
     api.list.mockImplementation(({ page: index }) => index ? Promise.reject(new Error('暫時中斷')) : Promise.resolve(page([{ id: 1, title: '來源 A' }], 12)))
-    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], sourceCards: [], sourceExperiment: null }, global: global() })
+    const wrapper = mount(TreasureSourcePicker, { props: { sourceTreasures: [], materials: [], sourceExperiment: null }, global: global() })
     await vi.waitFor(() => expect(wrapper.find('.source-options .picker-option').exists()).toBe(true))
     await wrapper.get('.source-options .picker-option').trigger('click')
     await wrapper.get('.load-more-row button').trigger('click')
@@ -268,20 +282,14 @@ describe('展品表單互動', () => {
     wrapper.unmount()
   })
 
-  it('價值產出可選填卡片，取消選取保留原關聯，再選取後保存新關聯', async () => {
+  it('收益可直接編輯泛用素材，保存時不改收益說明', async () => {
     api.updateYield.mockResolvedValue({ id: 9 })
-    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '再次使用', description: '', occurredOn: '2026-08-10', relatedCard: { id: 10, title: '原卡片' }, createdAt: '', updatedAt: '' } }, global: global() })
-    await flushPromises()
-    expect(api.cards).not.toHaveBeenCalled()
-    await wrapper.get('.related-card-control button').trigger('click')
-    await wrapper.get('.cancel-picker').trigger('click')
-    expect(wrapper.get('.selection-summary strong').text()).toBe('原卡片')
-    await wrapper.get('.related-card-control button').trigger('click')
-    await wrapper.get('.confirm-card').trigger('click')
-    expect(wrapper.get('.selection-summary strong').text()).toBe('另一張相關卡片')
+    const wrapper = mount(TreasureYieldDialog, { props: { modelValue: true, treasureId: 1, yield: { id: 9, title: '再次使用', description: '收益原說明', occurredOn: '2026-08-10', material: { url: 'https://example.com/old', label: '原素材' }, version: 2, createdAt: '', updatedAt: '' } }, global: global() })
+    await wrapper.get('.material-fields input').setValue('https://example.com/new?from=article#part')
+    await wrapper.get('.material-fields textarea').setValue('素材用途')
+    expect(api.updateYield).not.toHaveBeenCalled()
     await wrapper.get('footer button:last-child').trigger('click')
-    await vi.waitFor(() => expect(api.updateYield).toHaveBeenCalledOnce())
-    expect(api.updateYield).toHaveBeenCalledWith(1, 9, expect.objectContaining({ occurredOn: '2026-08-10', relatedCardId: 40 }))
+    await vi.waitFor(() => expect(api.updateYield).toHaveBeenCalledWith(1, 9, expect.objectContaining({ description: '收益原說明', expectedVersion: 2, material: { url: 'https://example.com/new?from=article#part', label: '原素材', note: '素材用途' } })))
     expect(api.cards).not.toHaveBeenCalled()
     wrapper.unmount()
   })

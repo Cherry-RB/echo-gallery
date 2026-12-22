@@ -11,7 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.util.SecurityUtil;
 
 import lombok.RequiredArgsConstructor;
@@ -30,7 +30,8 @@ public class ExperimentRecordService {
     private final ExperimentTemplateService experimentTemplates;
     private final ExperimentRecordReferenceService referenceService;
     private final com.echogallery.work.WorkSourceRepository workSources;
-    private final com.echogallery.goal.GoalActivityRecorder goalActivity;
+    private final java.time.Clock clock;
+    private final com.echogallery.user.UserLockService userLocks;
 
     @Transactional(readOnly = true)
     public PageResponse<ExperimentRecordResponse> list(Long experimentId, int requestedPage, int requestedSize) {
@@ -103,6 +104,7 @@ public class ExperimentRecordService {
 
     @Transactional
     public ExperimentRecordResponse create(Long experimentId, ExperimentRecordRequest request) {
+        userLocks.lockOwner(owner());
         if (Boolean.TRUE.equals(request.clearLinkedTemplate()) && request.linkedTemplateId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不可同時指定及清除試法");
         var draft = request.draft();
         if (request.requestId() == null) {
@@ -126,18 +128,17 @@ public class ExperimentRecordService {
         created = records.saveAndFlush(created);
         var selectedTopics = replaceTopics(experiment, created, request.topicIds());
         referenceService.replace(experimentId, created.getId(), request.references());
-        goalActivity.record("EXPERIMENT_RECORD_CREATED", "experiment-record:" + created.getId(),
-                com.echogallery.goal.GoalData.Kind.EXPERIMENT, experimentId,
-                java.util.Map.of("recordId", created.getId(), "recordedOn", created.getRecordedOn().toString()));
         return ExperimentRecordResponse.from(created, selectedTopics);
     }
 
     @Transactional
     public ExperimentRecordResponse update(Long experimentId, Long recordId, ExperimentRecordRequest request) {
+        userLocks.lockOwner(owner());
         var record = records.lockOwned(recordId, experimentId, owner()).orElseThrow(this::missing);
         if (request.expectedVersion() == null || request.expectedVersion() != record.getVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆紀錄已有較新內容，請保留草稿後重新載入");
         }
+        record.touch(java.time.ZonedDateTime.now(clock));
         record.apply(request.draft());
         if (Boolean.TRUE.equals(request.clearLinkedTemplate()) && request.linkedTemplateId() != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "不可同時指定及清除試法");
         if (Boolean.TRUE.equals(request.clearLinkedTemplate())) record.setLinkedTemplate(null);
@@ -154,6 +155,7 @@ public class ExperimentRecordService {
 
     @Transactional
     public void delete(Long experimentId, Long recordId, long expectedVersion) {
+        userLocks.lockOwner(owner());
         var record = records.lockOwned(recordId, experimentId, owner()).orElseThrow(this::missing);
         if (expectedVersion != record.getVersion()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "這筆紀錄已有較新內容，請重新載入");

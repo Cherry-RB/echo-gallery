@@ -17,8 +17,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import com.echogallery.card.Card;
-import com.echogallery.card.CardRepository;
 import com.echogallery.experiment.Experiment;
 import com.echogallery.experiment.ExperimentRecord;
 import com.echogallery.experiment.ExperimentRecordRepository;
@@ -34,8 +32,6 @@ public class OverviewService {
     private static final List<Integer> ALLOWED_PERIOD_DAYS = List.of(7, 30, 90);
     private static final int EXPERIMENT_TRY_LIMIT = 9;
     private static final int EXPERIMENT_MATERIAL_LIMIT = 12;
-
-    private final CardRepository cardRepository;
     private final ExperimentRepository experimentRepository;
     private final ExperimentRecordRepository experimentRecordRepository;
     private final ExperimentRecordReferenceRepository experimentRecordReferenceRepository;
@@ -63,10 +59,6 @@ public class OverviewService {
 
     private OverviewResponse.OverviewCurrentResponse buildCurrentOverview(Long userId, ZonedDateTime now) {
 
-        int recurringCardCount = safeInt(cardRepository.countRecurringByUserId(userId));
-        int pausedCardCount = safeInt(cardRepository.countPausedByUserId(userId));
-        int needsProcessingCardCount = safeInt(cardRepository.countNeedsProcessingByUserId(userId));
-        int highSnoozeCardCount = safeInt(cardRepository.countActiveByUserIdAndSnoozeCountGreaterThanEqual(userId, 3));
         List<Experiment> activeExperiments = experimentRepository
                 .findByUserIdAndIsArchivedFalseOrderByUpdatedAtDescIdDesc(userId, PageRequest.of(0, EXPERIMENT_TRY_LIMIT));
         Map<Long, ExperimentRecord> latestRecords = activeExperiments.isEmpty()
@@ -87,88 +79,24 @@ public class OverviewService {
                         explorationRecordCounts.getOrDefault(experiment.getId(), 0L)))
                 .toList();
 
-        OverviewResponse.OverviewCurrentResponse current = new OverviewResponse.OverviewCurrentResponse(
-                safeInt(cardRepository.countTodayReturnPoolByUserId(
-                        userId,
-                        now.toLocalDate().atStartOfDay(clock.getZone()),
-                        now.toLocalDate().plusDays(1).atStartOfDay(clock.getZone()))),
-                recurringCardCount,
-                pausedCardCount,
-                needsProcessingCardCount,
+        return new OverviewResponse.OverviewCurrentResponse(
                 safeInt(experimentRepository.countByUserIdAndIsArchivedFalse(userId)),
-                treasureService.activeCount(),
-                workRepository.countByUserIdAndArchivedFalse(userId),
-                experimentTries,
-                treasureService.actions(),
-                attentionSignals(needsProcessingCardCount, highSnoozeCardCount));
-
-        return current;
+                treasureService.activeCount(), workRepository.countByUserIdAndArchivedFalse(userId),
+                experimentTries, treasureService.actions());
     }
 
     private OverviewResponse.OverviewPeriodResponse buildPeriodOverview(
             Long userId,
             ZonedDateTime periodStartAt,
             ZonedDateTime periodEndAt) {
-        int reviewedCardCount = safeInt(cardRepository.countByUserIdAndLastOpenAtGreaterThanEqualAndLastOpenAtLessThan(
-                userId, periodStartAt, periodEndAt));
-        OverviewResponse.FlowMetricResponse flow = new OverviewResponse.FlowMetricResponse(
-                safeInt(cardRepository.countReengagedByUserId(userId, periodStartAt, periodEndAt)),
-                reviewedCardCount);
         var growth = treasureService.growth(periodStartAt, periodEndAt);
         var treasureActivity = treasureService.recentActivity(periodStartAt, periodEndAt);
         return new OverviewResponse.OverviewPeriodResponse(
-                flow,
                 growth,
                 treasureActivity.yields(),
                 treasureActivity.progress(),
                 buildActivities(userId, periodStartAt, periodEndAt, growth),
                 findRecentExperimentMaterials(userId, periodStartAt, periodEndAt));
-    }
-
-    @Transactional(readOnly = true)
-    public CardReturnOverviewResponse getCardReturnOverview() {
-        Long userId = SecurityUtil.getCurrentUserId();
-        ZonedDateTime startOfToday = ZonedDateTime.now(clock).toLocalDate().atStartOfDay(clock.getZone());
-        ZonedDateTime startOfTomorrow = startOfToday.plusDays(1);
-        CardReturnOverviewResponse.CardStateResponse state = new CardReturnOverviewResponse.CardStateResponse(
-                safeInt(cardRepository.countTodayReturnPoolByUserId(userId, startOfToday, startOfTomorrow)),
-                safeInt(cardRepository.countRecurringByUserId(userId)),
-                safeInt(cardRepository.countPausedByUserId(userId)),
-                safeInt(cardRepository.countByUserIdAndIsArchivedTrue(userId)),
-                safeInt(cardRepository.countNeedsProcessingByUserId(userId)),
-                safeInt(cardRepository.countNeverReviewedActiveByUserId(userId)),
-                safeInt(cardRepository.countScheduleIssueByUserId(userId)));
-
-        List<CardReturnOverviewResponse.CadenceBandResponse> cadenceBands = List.of(
-                cadenceBand("1-7", userId, 1, 7),
-                cadenceBand("8-14", userId, 8, 14),
-                cadenceBand("15-30", userId, 15, 30),
-                cadenceBand("31-60", userId, 31, 60),
-                cadenceBand("61-90", userId, 61, 90),
-                cadenceBand("91-180", userId, 91, 180),
-                cadenceBand("181+", userId, 181, 365));
-
-        ZonedDateTime forecastEndAt = startOfToday.plusDays(7);
-        Map<LocalDate, Integer> forecastCounts = cardRepository.findForecastCardsByUserId(
-                        userId, startOfToday, forecastEndAt)
-                .stream()
-                .collect(Collectors.groupingBy(card -> card.getNextShowAt().toLocalDate(),
-                        LinkedHashMap::new, Collectors.summingInt(card -> 1)));
-        List<CardReturnOverviewResponse.ForecastDayResponse> forecastDays = new ArrayList<>();
-        for (int offset = 0; offset < 7; offset++) {
-            LocalDate date = startOfToday.toLocalDate().plusDays(offset);
-            forecastDays.add(new CardReturnOverviewResponse.ForecastDayResponse(
-                    date, forecastCounts.getOrDefault(date, 0)));
-        }
-
-        return new CardReturnOverviewResponse(
-                state,
-                cadenceBands,
-                List.copyOf(forecastDays),
-                List.of(
-                        snoozeBand("3-5", userId, 3, 5),
-                        snoozeBand("6-10", userId, 6, 10),
-                        snoozeBand("11+", userId, 11, Integer.MAX_VALUE)));
     }
 
     private List<OverviewResponse.ActivityResponse> buildActivities(
@@ -177,9 +105,6 @@ public class OverviewService {
             ZonedDateTime periodEndAt,
             com.echogallery.treasure.TreasureResponses.Growth growth) {
         return List.of(
-                activity("created", cardRepository.countByUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(userId, periodStartAt, periodEndAt)),
-                activity("offered", cardRepository.countByUserIdAndLastOfferedAtGreaterThanEqualAndLastOfferedAtLessThan(userId, periodStartAt, periodEndAt)),
-                activity("reviewed", cardRepository.countByUserIdAndLastOpenAtGreaterThanEqualAndLastOpenAtLessThan(userId, periodStartAt, periodEndAt)),
                 activity("experiment-material", recentExperimentMaterials(userId, periodStartAt, periodEndAt).size()),
                 activity("exploration-record", experimentRecordRepository
                         .countByExperimentUserIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(userId, periodStartAt, periodEndAt)),
@@ -192,33 +117,22 @@ public class OverviewService {
             Long userId,
             ZonedDateTime periodStartAt,
             ZonedDateTime periodEndAt) {
-        List<ExperimentMaterial> materials = recentExperimentMaterials(userId, periodStartAt, periodEndAt);
+        var materials = recentExperimentMaterials(userId, periodStartAt, periodEndAt);
         return materials.stream().limit(EXPERIMENT_MATERIAL_LIMIT)
                 .map(this::toExperimentMaterial)
                 .toList();
     }
 
-    private List<ExperimentMaterial> recentExperimentMaterials(Long userId, ZonedDateTime periodStartAt,
-            ZonedDateTime periodEndAt) {
-        return experimentRecordReferenceRepository.findRecentCardReferences(userId, periodStartAt, periodEndAt).stream()
-                .map(reference -> new ExperimentMaterial(reference.getRecord().getExperiment(), reference.getCard(), reference.getCreatedAt()))
-                .toList();
+    private List<com.echogallery.experiment.ExperimentRecordReference> recentExperimentMaterials(Long userId, ZonedDateTime start, ZonedDateTime end) {
+        return experimentRecordReferenceRepository.findRecentReferences(userId, start, end);
     }
 
-    private OverviewResponse.ExperimentMaterialResponse toExperimentMaterial(ExperimentMaterial material) {
-        Card card = material.card();
-        return new OverviewResponse.ExperimentMaterialResponse(
-                card.getId(),
-                card.getTitle(),
-                material.addedAt(),
-                material.experiment().getId(),
-                material.experiment().getTitle(),
-                "EXPLORATION",
-                card.getTags().stream().map(tag -> tag.getName()).sorted().toList());
+    private OverviewResponse.ExperimentMaterialResponse toExperimentMaterial(com.echogallery.experiment.ExperimentRecordReference material) {
+        var record = material.getRecord();
+        var experiment = record.getExperiment();
+        return new OverviewResponse.ExperimentMaterialResponse(material.getId(), record.getId(), material.getUrl(),
+                material.getLabel(), material.getNote(), material.getCreatedAt(), experiment.getId(), experiment.getTitle());
     }
-
-    private record ExperimentMaterial(Experiment experiment, Card card, ZonedDateTime addedAt) {}
-
     private OverviewResponse.ExperimentTryResponse toExperimentTry(
             Experiment experiment,
             ExperimentRecord latestRecord,
@@ -231,27 +145,6 @@ public class OverviewService {
                 experiment.getTitle(),
                 summary,
                 explorationRecordCount);
-    }
-
-    private List<OverviewResponse.AttentionSignalResponse> attentionSignals(int needsProcessingCardCount, int highSnoozeCardCount) {
-        List<OverviewResponse.AttentionSignalResponse> signals = new ArrayList<>();
-        if (needsProcessingCardCount > 0) {
-            signals.add(new OverviewResponse.AttentionSignalResponse("processing", needsProcessingCardCount));
-        }
-        if (highSnoozeCardCount > 0) {
-            signals.add(new OverviewResponse.AttentionSignalResponse("snooze", highSnoozeCardCount));
-        }
-        return List.copyOf(signals);
-    }
-
-    private CardReturnOverviewResponse.CadenceBandResponse cadenceBand(String key, Long userId, int min, int max) {
-        return new CardReturnOverviewResponse.CadenceBandResponse(
-                key, safeInt(cardRepository.countRecurringByUserIdAndIntervalDaysBetween(userId, min, max)));
-    }
-
-    private CardReturnOverviewResponse.SnoozeBandResponse snoozeBand(String key, Long userId, int min, int max) {
-        return new CardReturnOverviewResponse.SnoozeBandResponse(
-                key, safeInt(cardRepository.countActiveByUserIdAndSnoozeCountBetween(userId, min, max)));
     }
 
     private OverviewResponse.ActivityResponse activity(String key, long count) {

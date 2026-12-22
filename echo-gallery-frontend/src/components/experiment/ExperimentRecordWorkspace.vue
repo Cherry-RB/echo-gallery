@@ -41,7 +41,7 @@ const query = useQuery({ queryKey: computed(() => ['experiment-records', props.e
 const visibleRecordIds = computed(() => query.data.value?.content.map(record => record.id) ?? [])
 const workUsages = useQuery({
   queryKey: computed(() => ['works', 'usages', 'records', visibleRecordIds.value]),
-  queryFn: () => workApi.usages([], visibleRecordIds.value),
+  queryFn: () => workApi.usages(visibleRecordIds.value),
   enabled: computed(() => visibleRecordIds.value.length > 0),
 })
 const usagesByRecord = computed<Record<number, WorkUsage[]>>(() => {

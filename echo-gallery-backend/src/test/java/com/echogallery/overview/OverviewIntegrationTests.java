@@ -20,7 +20,7 @@ import com.echogallery.support.IntegrationTestBase;
 
 import tools.jackson.databind.ObjectMapper;
 
-/** 首頁摘要只讀取探索紀錄及其卡片參考，不再依賴探索線。 */
+/** 探索總覽只讀取探索紀錄與本地素材，不查詢收藏內容。 */
 @AutoConfigureMockMvc
 class OverviewIntegrationTests extends IntegrationTestBase {
 
@@ -29,29 +29,32 @@ class OverviewIntegrationTests extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void readsLatestRecordAndCardReferenceWithoutUsingLegacyThreads() throws Exception {
+    void readsStudioRecordsAndGenericMaterialsWithoutCollectionMetrics() throws Exception {
         String token = register("overview-record-owner");
         long experimentId = createExperiment(token);
         long cardId = createCard(token);
         jdbc.update("update cards set created_at = ? where id = ?", OffsetDateTime.now().minusDays(60), cardId);
         long recordId = createRecord(token, experimentId);
 
-        mvc.perform(post("/api/experiments/{experimentId}/records/{recordId}/references", experimentId, recordId)
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/experiments/{e}/records/{r}", experimentId, recordId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"kind\":\"CARD\",\"cardId\":%d}".formatted(cardId)))
-                .andExpect(status().isCreated());
+                        .content(json.writeValueAsString(java.util.Map.of("content", "新的觀察", "recordedOn", "2026-11-22", "understandingNode", false, "methodCandidate", false, "highlight", "GENERAL", "expectedVersion", 0,
+                                "references", java.util.List.of(java.util.Map.of("url", "https://example.com/card/" + cardId, "label", "泛用素材"))))))
+                .andExpect(status().isOk());
 
         mvc.perform(get("/api/overview/current").header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.activeExperimentCount").value(1))
+                .andExpect(jsonPath("$.todayReturnPoolCount").doesNotExist())
                 .andExpect(jsonPath("$.experimentTries[0].experimentId").value(experimentId))
                 .andExpect(jsonPath("$.experimentTries[0].summary").value("新的觀察"))
                 .andExpect(jsonPath("$.experimentTries[0].explorationRecordCount").value(1));
         mvc.perform(get("/api/overview/recent").param("periodDays", "30")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.period.flow.reengagedCardCount").value(1))
-                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].cardId").value(cardId))
+                .andExpect(jsonPath("$.period.flow").doesNotExist())
+                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].url").value("https://example.com/card/" + cardId))
+                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].cardId").doesNotExist())
                 .andExpect(jsonPath("$.period.recentExperimentMaterials[0].experimentId").value(experimentId));
     }
 

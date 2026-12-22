@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { reactive, computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { resolveAppEntry } from '../router'
 import { useAsync } from '../utils/api/useAsync'
 import { Lock, Message } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
@@ -9,6 +10,7 @@ import ThemeSwitcher from '../components/ThemeSwitcher.vue'
 import { authApi } from '../utils/api/authApi'
 
 const router = useRouter()
+const route = useRoute()
 const form = reactive({ email: '', password: '' })
 
 const errors = reactive({ email: '', password: '' });
@@ -82,7 +84,7 @@ const onSubmit = async () => {
     const res = await handleLogin(form)
     if (res?.token) {
       ElMessage.success("登入成功");
-      router.push('/overview') // 導向總覽
+      router.push(resolveAppEntry(route.query.redirect)) // 導向總覽
     }
   } catch (err: any) {
     console.error('API 呼叫失敗:', err);
@@ -94,7 +96,7 @@ const onStartDemo = async (library: string) => {
     const res = await startDemo(library)
     if (res?.token) {
       ElMessage.success('獨立展示已準備好，可以開始探索。')
-      router.push('/overview')
+      router.push(resolveAppEntry(route.query.redirect))
     }
   } catch (err) {
     console.error('Demo 工作階段建立失敗:', err)

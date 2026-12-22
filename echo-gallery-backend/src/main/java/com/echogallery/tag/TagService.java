@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.echogallery.card.Card;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.cardtheme.CardThemeBoardService;
 import com.echogallery.util.SecurityUtil;
 

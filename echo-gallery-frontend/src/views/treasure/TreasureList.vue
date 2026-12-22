@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import GoalBadge from '../../components/goal/GoalBadge.vue'
 import CoverImage from '../../components/ui/CoverImage.vue'
 import { computed, reactive, ref } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -122,7 +121,7 @@ const saved = (treasure: TreasureDetail) => { if (!editingTreasure.value) void r
           <router-link :to="`/treasures/${treasure.id}`" class="treasure-main">
             <CoverImage :src="treasure.coverImageUrl" variant="collection" lazy />
           </router-link>
-          <div class="treasure-title-row"><router-link :to="`/treasures/${treasure.id}`" class="treasure-title-link"><h2>{{ treasure.title }}</h2></router-link><GoalBadge kind="TREASURE" :id="treasure.id" /></div>
+          <div class="treasure-title-row"><router-link :to="`/treasures/${treasure.id}`" class="treasure-title-link"><h2>{{ treasure.title }}</h2></router-link></div>
           <router-link v-if="treasure.description" :to="`/treasures/${treasure.id}`" class="treasure-main"><p class="treasure-preview">{{ treasure.description }}</p></router-link>
           <footer v-if="treasure.activeTrial" class="treasure-card-footer" :data-rank="treasure.activeTrial.targetRank">
             <el-tooltip :content="treasure.activeTrial.title" :show-after="400" placement="top"><p class="challenge-title"><span class="challenge-status"><span class="challenge-rank">{{ ranks[treasure.activeTrial.targetRank!] }}試煉</span> · {{ challengeState(treasure.activeTrial, treasure.rank) }}</span> {{ treasure.activeTrial.title }}</p></el-tooltip>

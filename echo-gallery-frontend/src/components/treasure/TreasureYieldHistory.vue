@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MaterialLinkItem from '../material/MaterialLinkItem.vue'
 import { computed, ref, watch } from 'vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessageBox } from 'element-plus'
@@ -33,7 +34,7 @@ const command = async (value: string, item: TreasureYield) => {
   try { await ElMessageBox.confirm('刪除這筆收益紀錄？刪除後無法復原；相關卡片仍會保留。', '刪除紀錄', { confirmButtonText: '刪除', cancelButtonText: '取消', type: 'warning' }) } catch { return }
   busy.value = true; error.value = ''
   try {
-    await treasureApi.deleteYield(props.treasureId, item.id)
+    await treasureApi.deleteYield(props.treasureId, item.id, item.version)
     if (query.data.value?.content.length === 1 && page.value > 0) page.value--
     await Promise.all([client.invalidateQueries({ queryKey: ['treasures'] }), client.invalidateQueries({ queryKey: ['overview'] })])
   } catch (e) { error.value = errorMessage(e) } finally { busy.value = false }
@@ -53,7 +54,7 @@ const command = async (value: string, item: TreasureYield) => {
         <HistoryEvent v-for="(item, index) in (compact ? query.data.value?.content.slice(0, previewLimit) : query.data.value?.content) ?? []" :key="item.id" :date="item.occurredOn" date-format="YYYY/MM/DD" date-prefix="發生於 " :latest="index === 0 && page === 0" :manageable="!archived" :busy="busy" :operation-label="item.title + '的操作'" @command="command($event, item)">
             <h3 :class="{ 'summary-title': compact }" :title="compact ? item.title : undefined">{{ item.title }}</h3>
             <section v-if="item.description" class="yield-description"><span>過程與帶來的價值</span><p v-if="compact" class="summary-copy">{{ item.description }}</p><ExpandableText v-else :content="item.description" :lines="6" /></section>
-            <router-link v-if="item.relatedCard" class="related-card" :to="'/card/' + item.relatedCard.id">相關卡片 · {{ item.relatedCard.title }}</router-link>
+            <MaterialLinkItem v-if="item.material" :material="item.material" />
         </HistoryEvent>
       </HistoryTimeline>
       <AppEmptyState v-if="!query.data.value?.content.length" description="它已經入藏。至於未來還能帶來什麼，現在尚無答案。" />

@@ -1,4 +1,4 @@
-import type { PageResponse } from './card'
+import type { PageResponse } from './common'
 
 export interface TagDto {
     id: number;

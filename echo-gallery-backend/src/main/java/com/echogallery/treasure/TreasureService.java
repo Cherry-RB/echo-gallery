@@ -9,27 +9,24 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
-import com.echogallery.card.Card;
-import com.echogallery.card.CardRepository;
-import com.echogallery.card.PageResponse;
+import com.echogallery.common.PageResponse;
 import com.echogallery.experiment.Experiment;
 import com.echogallery.experiment.ExperimentRepository;
+import com.echogallery.user.UserLockService;
 import com.echogallery.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
 
 @Service @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class TreasureService {
-    private final com.echogallery.goal.GoalActivityRecorder goalActivity;
     private final TreasureRepository treasures;
     private final TreasureTrialRepository trials;
     private final TreasureTrialAttemptRepository attempts;
     private final TreasureYieldRepository yields;
     private final TreasureRelationRepository relations;
-    private final TreasureCardSourceRepository cardSources;
-    private final CardRepository cards;
+    private final TreasureMaterialRepository materials;
     private final ExperimentRepository experiments;
-    private final TreasureLifecycle lifecycle;
+    private final UserLockService userLocks;
     private final Clock clock;
 
     public PageResponse<TreasureResponses.Summary> list(String keyword, List<TreasureRank> ranks, Boolean archived, int page, int size) {
@@ -66,22 +63,20 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Detail create(TreasureRequests.Content request) {
-        var user = lifecycle.lockOwner(owner());
+        var user = userLocks.lockOwner(owner());
         Treasure treasure = new Treasure();
         treasure.setUser(user);
         treasure.setCreatedAt(now());
         content(treasure, request);
         treasures.saveAndFlush(treasure);
-        replaceCardSources(treasure, request.sourceCardIds());
+        replaceMaterials(treasure, request.materials());
         replaceSources(treasure, request.sourceTreasureIds());
-        if (treasure.getSourceExperiment() != null) goalActivity.record("TREASURE_ACQUIRED", "treasure:" + treasure.getId(),
-            com.echogallery.goal.GoalData.Kind.EXPERIMENT, treasure.getSourceExperiment().getId(), java.util.Map.of("treasureId", treasure.getId()));
         return detail(treasure);
     }
 
     @Transactional
     public TreasureResponses.Detail update(Long id, TreasureRequests.Basic request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure treasure = owned(id);
         basic(treasure, request);
         return detail(treasure);
@@ -89,15 +84,13 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Detail replaceSources(Long id, TreasureRequests.Sources request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure treasure = owned(id);
-        var currentCards = cardSources.findByTreasureIdOrderById(id).stream().map(source -> source.getCard().getId()).collect(java.util.stream.Collectors.toSet());
-        var currentTreasures = relations.findByTargetIdOrderById(id).stream().map(source -> source.getSource().getId()).collect(java.util.stream.Collectors.toSet());
-        Long currentExperiment = treasure.getSourceExperiment() == null ? null : treasure.getSourceExperiment().getId();
-        if (!currentCards.equals(new HashSet<>(request.expectedCardIds())) || !currentTreasures.equals(new HashSet<>(request.expectedTreasureIds())) || !Objects.equals(currentExperiment, request.expectedExperimentId()))
-            conflict("創作脈絡已變更，請重新載入後再試");
+        if (request.expectedSourcesVersion() == null || request.expectedSourcesVersion() != treasure.getSourcesVersion())
+            conflict("創作脈絡已有更新，請保留草稿並重新載入");
+        treasure.setSourcesVersion(treasure.getSourcesVersion() + 1);
         treasure.setSourceExperiment(experiment(request.sourceExperimentId()));
-        replaceCardSources(treasure, request.sourceCardIds());
+        replaceMaterials(treasure, request.materials());
         replaceSources(treasure, request.sourceTreasureIds());
         treasure.setUpdatedAt(now());
         return detail(treasure);
@@ -105,7 +98,7 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Detail archive(Long id, boolean archived) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure t = owned(id);
         t.setArchived(archived);
         t.setUpdatedAt(now());
@@ -114,9 +107,11 @@ public class TreasureService {
 
     @Transactional
     public void delete(Long id) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure t = owned(id);
+        treasures.detachSourceVersion(id);
         relations.deleteTreasure(id);
+        materials.deleteByTreasureId(id);
         attempts.deleteTreasure(id);
         trials.deleteTreasure(id);
         yields.deleteTreasure(id);
@@ -158,7 +153,7 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Trial createTrial(Long id, TreasureRequests.Trial request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure t = active(id);
         TreasureRank rank = request.targetRank() == null ? t.getRank().next() : request.targetRank();
         if (rank == null || rank == TreasureRank.STONE) bad("石級由入藏取得，只能設定銅、銀、金級檢定");
@@ -175,7 +170,7 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Trial updateTrial(Long id, Long trialId, TreasureRequests.Trial request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure t = active(id);
         TreasureTrial definition = trialOwned(id, trialId);
         if (definition.getStatus() == TrialStatus.PASSED) conflict("通過的檢定不可改寫");
@@ -188,13 +183,13 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Attempt recordAttempt(Long id, Long trialId, TreasureRequests.Attempt request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         return attemptResponse(appendAttempt(active(id), trialOwned(id, trialId), request));
     }
 
     @Transactional
     public TreasureResponses.Trial pass(Long id, Long trialId, TreasureRequests.Result request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         Treasure t = active(id);
         TreasureTrial definition = trialOwned(id, trialId);
         if (definition.getStatus() == TrialStatus.PASSED) return trial(definition);
@@ -212,8 +207,6 @@ public class TreasureService {
         attempt.setStatus(request.status()); attempt.setResultNote(required(request.resultNote()));
         attempt.setEvidenceUrl(url(request.evidenceUrl())); attempt.setAttemptedAt(request.attemptedAt().withZoneSameInstant(clock.getZone())); attempt.setCreatedAt(now());
         attempts.saveAndFlush(attempt);
-        goalActivity.record("TRIAL_ATTEMPT", "attempt:" + attempt.getId(), com.echogallery.goal.GoalData.Kind.TREASURE,
-            treasure.getId(), java.util.Map.of("attemptId", attempt.getId(), "status", attempt.getStatus().name()), attempt.getAttemptedAt());
         // 以下只作為目前狀態摘要，不可取代獨立且不可變的嘗試歷程。
         definition.setStatus(request.status()); definition.setResultNote(attempt.getResultNote()); definition.setEvidenceUrl(attempt.getEvidenceUrl());
         definition.setAttemptedAt(attempt.getAttemptedAt()); definition.setUpdatedAt(now()); treasure.setUpdatedAt(now());
@@ -232,40 +225,34 @@ public class TreasureService {
 
     @Transactional
     public TreasureResponses.Yield saveYield(Long id, Long yieldId, TreasureRequests.Yield request) {
-        lifecycle.lockOwner(owner());
+        userLocks.lockOwner(owner());
         // 封存只退出目前館藏；仍可記下後續產出，但既有紀錄維持封存時的編輯限制。
         Treasure t = yieldId == null ? owned(id) : active(id);
         TreasureYield y = yieldId == null ? new TreasureYield() : yields.findByIdAndTreasureId(yieldId, id).orElseThrow(TreasureService::notFound);
-        boolean changed = yieldId == null || !java.util.Objects.equals(y.getTitle(), required(request.title()))
-            || !java.util.Objects.equals(y.getDescription(), clean(request.description()))
-            || !java.util.Objects.equals(y.getOccurredOn(), request.occurredOn())
-            || !java.util.Objects.equals(y.getRelatedCard() == null ? null : y.getRelatedCard().getId(), request.relatedCardId());
         if (request.occurredOn().isAfter(LocalDate.now(clock))) bad("收益必須是已發生事件");
         y.setTreasure(t);
         y.setTitle(required(request.title()));
         y.setDescription(clean(request.description()));
         y.setOccurredOn(request.occurredOn());
-        y.setRelatedCard(card(request.relatedCardId()));
+        if (yieldId != null && (request.expectedVersion() == null || request.expectedVersion() != y.getVersion())) conflict("收益紀錄已有更新，請保留草稿並重新載入");
+        var material = com.echogallery.material.MaterialLinkValidator.optional(request.material());
+        y.setMaterialUrl(material == null ? null : material.url());
+        y.setMaterialLabel(material == null ? null : material.label());
+        y.setMaterialNote(material == null ? null : material.note());
         if (yieldId == null) y.setCreatedAt(now());
         y.setUpdatedAt(now());
-        yields.save(y);
-        if (changed) {
-            goalActivity.invalidate("yield:" + y.getId() + ":");
-            goalActivity.record("TREASURE_YIELD", "yield:" + y.getId() + ":" + java.util.UUID.randomUUID(),
-                com.echogallery.goal.GoalData.Kind.TREASURE, id,
-                java.util.Map.of("yieldId", y.getId(), "occurredOn", y.getOccurredOn().toString()),
-                y.getOccurredOn().atStartOfDay(clock.getZone()));
-        }
+        yields.saveAndFlush(y);
         t.setUpdatedAt(now());
         return TreasureService.yield(y);
     }
 
     @Transactional
-    public void deleteYield(Long id, Long yieldId) {
-        lifecycle.lockOwner(owner());
-        goalActivity.invalidate("yield:" + yieldId + ":");
+    public void deleteYield(Long id, Long yieldId, Long expectedVersion) {
+        userLocks.lockOwner(owner());
         Treasure t = active(id);
-        yields.delete(yields.findByIdAndTreasureId(yieldId, id).orElseThrow(TreasureService::notFound));
+        var yield = yields.findByIdAndTreasureId(yieldId, id).orElseThrow(TreasureService::notFound);
+        if (expectedVersion == null || expectedVersion != yield.getVersion()) conflict("收益紀錄已有更新，請重新載入");
+        yields.delete(yield);
         t.setUpdatedAt(now());
     }
 
@@ -344,20 +331,27 @@ public class TreasureService {
         }
     }
 
-    private void replaceCardSources(Treasure t, List<Long> ids) {
-        List<Long> sources = ids == null ? List.of() : ids;
-        if (sources.size() > 20) bad("來源卡片最多 20 張");
-        if (new HashSet<>(sources).size() != sources.size()) bad("來源卡片不可重複");
-        List<Card> verified = sources.stream().map(this::card).toList();
-        cardSources.deleteByTreasureId(t.getId());
-        for (Card source : verified) {
-            TreasureCardSource relation = new TreasureCardSource();
-            relation.setTreasure(t);
-            relation.setCard(source);
-            cardSources.save(relation);
+    private void replaceMaterials(Treasure treasure, List<TreasureRequests.Material> requested) {
+        var input = requested == null ? List.<TreasureRequests.Material>of() : requested;
+        if (input.size() > 20) bad("每件展品最多 20 筆素材");
+        var existing = materials.findByTreasureIdOrderById(treasure.getId()).stream()
+                .collect(java.util.stream.Collectors.toMap(TreasureMaterial::getId, java.util.function.Function.identity()));
+        var retained = new HashSet<Long>();
+        for (var item : input) {
+            if (item == null) bad("素材不得為空");
+            TreasureMaterial row;
+            if (item.id() == null) { row = new TreasureMaterial(); row.setTreasure(treasure); }
+            else {
+                if (!retained.add(item.id())) bad("素材 ID 不得重複");
+                row = existing.get(item.id());
+                if (row == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "素材不屬於此展品");
+            }
+            var value = com.echogallery.material.MaterialLinkValidator.required(item.value());
+            row.setUrl(value.url()); row.setLabel(value.label()); row.setNote(value.note());
+            materials.save(row);
         }
+        materials.deleteAll(existing.values().stream().filter(row -> !retained.contains(row.getId())).toList());
     }
-
     private Treasure owned(Long id) { return treasures.findByIdAndUserId(id, owner()).orElseThrow(TreasureService::notFound); }
     private Treasure active(Long id) {
         Treasure t = owned(id);
@@ -365,12 +359,6 @@ public class TreasureService {
         return t;
     }
     private TreasureTrial trialOwned(Long id, Long trialId) { return trials.findByIdAndTreasureId(trialId, id).orElseThrow(TreasureService::notFound); }
-    private Card card(Long id) {
-        if (id == null) return null;
-        Card c = cards.findById(id).orElseThrow(TreasureService::notFound);
-        if (!c.getUser().getId().equals(owner())) throw notFound();
-        return c;
-    }
     private Experiment experiment(Long id) {
         if (id == null) return null;
         Experiment e = experiments.findById(id).orElseThrow(TreasureService::notFound);
@@ -381,8 +369,8 @@ public class TreasureService {
         var selected = selectChallenge(t, trials.findByTreasureIdOrderByTargetRank(t.getId()));
         return new TreasureResponses.Detail(t.getId(), t.getTitle(), t.getDescription(), t.getArtifactUrl(), t.getCoverImageUrl(),
                 t.getRank(), t.getRank().next(), t.getAcquiredOn(), t.isArchived(),
-                cardSources.findByTreasureIdOrderById(t.getId()).stream()
-                        .map(source -> new TreasureResponses.Reference(source.getCard().getId(), source.getCard().getTitle())).toList(),
+                materials.findByTreasureIdOrderById(t.getId()).stream()
+                        .map(material -> new TreasureRequests.Material(material.getId(), material.getUrl(), material.getLabel(), material.getNote())).toList(), t.getSourcesVersion(),
                 t.getSourceExperiment() == null ? null : new TreasureResponses.Reference(t.getSourceExperiment().getId(), t.getSourceExperiment().getTitle()),
                 relations.findByTargetIdOrderById(t.getId()).stream().map(r -> reference(r.getSource())).toList(),
                 selected == null ? null : trial(selected), trials.countByTreasureId(t.getId()), yields.countByTreasureId(t.getId()),
@@ -403,7 +391,7 @@ public class TreasureService {
     }
     private static TreasureResponses.Reference reference(Treasure t) { return new TreasureResponses.Reference(t.getId(), t.getTitle()); }
     private static TreasureResponses.Trial trial(TreasureTrial t) { return new TreasureResponses.Trial(t.getId(), t.getTargetRank(), t.getTitle(), t.getCriteria(), t.getStatus(), t.getResultNote(), t.getEvidenceUrl(), t.getAttemptedAt(), t.getPassedAt(), t.getCreatedAt(), t.getUpdatedAt()); }
-    private static TreasureResponses.Yield yield(TreasureYield y) { return new TreasureResponses.Yield(y.getId(), y.getTitle(), y.getDescription(), y.getOccurredOn(), y.getRelatedCard() == null ? null : new TreasureResponses.Reference(y.getRelatedCard().getId(), y.getRelatedCard().getTitle()), y.getCreatedAt(), y.getUpdatedAt()); }
+    private static TreasureResponses.Yield yield(TreasureYield y) { return new TreasureResponses.Yield(y.getId(), y.getTitle(), y.getDescription(), y.getOccurredOn(), y.getMaterialUrl() == null ? null : new com.echogallery.material.MaterialLinkInput(y.getMaterialUrl(), y.getMaterialLabel(), y.getMaterialNote()), y.getVersion(), y.getCreatedAt(), y.getUpdatedAt()); }
     private static TreasureResponses.Event event(Treasure t, String kind, String title, ZonedDateTime at, TreasureRank rank) { return new TreasureResponses.Event(t.getId(), t.getTitle(), kind, title, at, rank); }
     private static <T, R> PageResponse<R> page(Page<T> p, java.util.function.Function<T, R> mapper) { return new PageResponse<>(p.getContent().stream().map(mapper).toList(), p.getNumber(), p.getSize(), p.getTotalElements(), p.getTotalPages()); }
     private static PageRequest paging(int page, int size) { return PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 20)), Sort.by(Sort.Direction.DESC, "createdAt", "id")); }

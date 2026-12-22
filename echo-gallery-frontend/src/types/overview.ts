@@ -7,19 +7,13 @@ export interface OverviewResponse {
   periodStartAt: string
   periodEndAt: string
   current: {
-    todayReturnPoolCount: number
-    recurringCardCount: number
-    pausedCardCount: number
-    needsProcessingCardCount: number
     activeExperimentCount: number
     treasureCount: number
     workCount: number
     experimentTries: OverviewExperimentTry[]
     treasureActions: TreasureSummary[]
-    attentionSignals: OverviewAttentionSignal[]
   }
   period: {
-    flow: { reengagedCardCount: number; reviewedCardCount: number }
     treasureGrowth: TreasureGrowth
     recentTreasureYields: TreasureEvent[]
     recentTreasureProgress: TreasureEvent[]
@@ -29,18 +23,12 @@ export interface OverviewResponse {
 }
 
 export interface OverviewActivity {
-  key: 'created' | 'offered' | 'reviewed' | 'experiment-material' | 'exploration-record' | 'treasure-collected' | 'treasure-promoted' | 'treasure-yield'
+  key: 'experiment-material' | 'exploration-record' | 'treasure-collected' | 'treasure-promoted' | 'treasure-yield'
   value: number
 }
 
 export interface OverviewExperimentMaterial {
-  cardId: number
-  title: string
-  addedAt: string
-  experimentId: number
-  experimentTitle: string
-  sourceKind: 'EXPLORATION' | 'MATERIAL'
-  tags: string[]
+  id: number; recordId: number; url: string; label: string | null; note: string | null; addedAt: string; experimentId: number; experimentTitle: string
 }
 
 export interface OverviewRecentResponse {
@@ -55,24 +43,4 @@ export interface OverviewExperimentTry {
   experimentTitle: string
   summary: string
   explorationRecordCount: number
-}
-
-export interface OverviewAttentionSignal {
-  key: 'processing' | 'snooze'
-  cardCount: number
-}
-
-export interface CardReturnOverviewResponse {
-  state: {
-    todayReturnPoolCount: number
-    recurringCardCount: number
-    pausedCardCount: number
-    archivedCardCount: number
-    needsProcessingCardCount: number
-    neverReviewedCardCount: number
-    scheduleIssueCardCount: number
-  }
-  cadenceBands: Array<{ key: string; cardCount: number }>
-  forecastDays: Array<{ date: string; cardCount: number }>
-  snoozeBands: Array<{ key: string; cardCount: number }>
 }

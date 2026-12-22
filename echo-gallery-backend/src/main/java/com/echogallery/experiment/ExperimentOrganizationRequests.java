@@ -10,5 +10,5 @@ public final class ExperimentOrganizationRequests {
     public record Topic(@NotBlank @Size(max = 100) String name, @Size(max = 10000) String description) {}
     public record Pin(@NotNull Integer slot) {}
     public record TopicOrder(@NotNull @Size(max = 50) List<Long> topicIds) {}
-    public record RecordTopics(@NotNull @Size(max = 50) List<Long> topicIds) {}
+    public record RecordTopics(@NotNull @Size(max = 50) List<@NotNull Long> topicIds, @NotNull Long expectedVersion) {}
 }

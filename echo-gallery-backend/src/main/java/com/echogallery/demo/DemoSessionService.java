@@ -21,26 +21,16 @@ import com.echogallery.user.AuthService;
 import com.echogallery.user.User;
 import com.echogallery.user.UserRepository;
 import com.echogallery.util.SecurityUtil;
-import com.echogallery.issue.Issue;
-import com.echogallery.issue.IssueCard;
-import com.echogallery.issue.IssueCardStatus;
-import com.echogallery.issue.IssueCardRepository;
-import com.echogallery.issue.IssueUpdateRepository;
-import com.echogallery.issue.IssueRepository;
 
 import lombok.RequiredArgsConstructor;
 
 @Service
 @RequiredArgsConstructor
 public class DemoSessionService {
-    private final com.echogallery.goal.GoalService goalService;
     private final DemoProperties properties;
     private final UserRepository userRepository;
     private final CardRepository cardRepository;
     private final TagRepository tagRepository;
-    private final IssueRepository issueRepository;
-    private final IssueCardRepository issueCardRepository;
-    private final IssueUpdateRepository issueUpdateRepository;
     private final PasswordEncoder passwordEncoder;
     private final AuthService authService;
     private final Clock clock;
@@ -123,15 +113,7 @@ public class DemoSessionService {
             entry.tags().forEach(name -> card.getTags().add(tags.get(name)));
             cards.add(cardRepository.save(card));
         }
-        Issue issue = issueRepository.save(Issue.builder().user(user).title(catalog.issueTitle())
-                .description("Demo 用的議題素材原型，可查看卡片如何回到目前脈絡。").build());
-        for (int cardIndex = 0; cardIndex < catalog.cards().size(); cardIndex++) {
-            String issueStatus = catalog.cards().get(cardIndex).issueStatus();
-            if (issueStatus != null) {
-                issueCardRepository.save(IssueCard.builder().issue(issue).card(cards.get(cardIndex))
-                        .status(IssueCardStatus.valueOf(issueStatus)).build());
-            }
-        }
+
     }
 
     private void deleteSession(User user) {
@@ -140,17 +122,11 @@ public class DemoSessionService {
     }
 
     private void clearUserData(User user) {
-        goalService.clearOwner(user.getId());
         // 先移除成果及來源引用，再清理實驗、卡片與 session owner。
         treasureLifecycle.clearOwner(user.getId());
         experimentRepository.deleteAll(experimentRepository.findAllByUserId(user.getId()));
         experimentRepository.flush();
         nourishmentFeelingService.clearOwner(user.getId());
-        for (Issue issue : issueRepository.findAllByUserId(user.getId())) {
-            issueUpdateRepository.deleteByIssueId(issue.getId());
-            issueCardRepository.deleteByIssueId(issue.getId());
-        }
-        issueRepository.deleteAll(issueRepository.findAllByUserId(user.getId()));
         cardThemeBoardService.clearOwner(user.getId());
         cardRepository.deleteAll(cardRepository.findAllByUserId(user.getId()));
         cardRepository.flush();

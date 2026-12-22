@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import GoalBadge from '../goal/GoalBadge.vue'
+import MaterialLinkDialog from './MaterialLinkDialog.vue'
+import MaterialLinkItem from '../material/MaterialLinkItem.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
@@ -21,7 +22,7 @@ import { treasureApi } from '../../utils/api/treasureApi'
 import { useWorkAutosave } from '../../composables/useWorkAutosave'
 import { useWorkDialogGuard } from '../../composables/useWorkDialogGuard'
 import { workDrafts, type WorkDraft } from '../../utils/workDrafts'
-import { workStages, type WorkDetail, type WorkSource, type WorkStage, type WorkSection } from '../../types/work'
+import { workStages, type WorkDetail, type WorkSource, type WorkSources, type WorkStage, type WorkSection } from '../../types/work'
 import type { TreasureContent, TreasureDetail } from '../../types/treasure'
 import { today } from '../../utils/treasure'
 const props = defineProps<{ initial: WorkDetail }>()
@@ -108,7 +109,13 @@ useWorkDialogGuard(manualShell, () => !!dialog.value)
 const form = reactive({ nextStep: '', stage: 'WORKING' as WorkStage, firstCompletedOn: '', published: false, shareUrl: '', sharedOn: '', shareNote: '' })
 const recovery = ref<WorkDraft[]>([])
 const reloading = ref(false)
+const materialDialog = ref(false), editingMaterial = ref<WorkSource>()
 const sources = useQuery({ queryKey: ['works', 'sources', id], queryFn: () => workApi.sources(id) })
+const removingSource = ref(false)
+function sourcesSaved(result: WorkSources) {
+  client.setQueryData(['works', 'sources', id], result)
+  void invalidate()
+}
 const treasureMode = ref('new'), treasureKeyword = ref(''), selectedTreasure = ref<number>(), treasurePage = ref(1), treasureForm = ref(false)
 const treasures = useQuery({ queryKey: computed(() => ['treasures', 'work-link', treasureKeyword.value, treasurePage.value]), queryFn: () => treasureApi.list({ keyword: treasureKeyword.value, page: treasurePage.value - 1 }), enabled: computed(() => dialog.value === 'treasure') })
 const count = computed(() => Array.from(body.value).length)
@@ -184,8 +191,14 @@ async function unlink() {
   try { detail.value = await workApi.unlink(id); await invalidate() } catch { error.value = '無法解除關聯，請重試。' }
 }
 async function removeSource(source: WorkSource) {
+  if (removingSource.value || !sources.data.value) return
+  const expectedVersion = sources.data.value.version
   try { await ElMessageBox.confirm('只移除此作品的素材關聯，原始內容與正文仍會保留。', '移除參考素材', { confirmButtonText: '移除關聯', cancelButtonText: '取消' }) } catch { return }
-  try { await workApi.removeSource(id, source.id!); await sources.refetch(); await invalidate() } catch { error.value = '無法移除素材，請重試。' }
+  if (removingSource.value) return
+  removingSource.value = true
+  try { sourcesSaved(await workApi.removeSource(id, source.id!, expectedVersion)) }
+  catch { error.value = '無法移除素材，請重新載入來源後再試。' }
+  finally { removingSource.value = false }
 }
 async function copy(text: string) { try { await navigator.clipboard.writeText(text); ElMessage.success('已複製') } catch { error.value = '無法存取剪貼簿，請手動複製或下載。' } }
 function workDocument(_title: string, text: string) { return text }
@@ -288,7 +301,7 @@ onBeforeUnmount(() => {
         </div>
       </nav>
     </template>
-    <header class="work-heading"><DetailHeading :title="detail.work.title" eyebrow="創作台"><template #eyebrow><GoalBadge kind="WORK" :id="id" /></template></DetailHeading></header>
+    <header class="work-heading"><DetailHeading :title="detail.work.title" eyebrow="創作台"></DetailHeading></header>
     <ExpandableText v-if="detail.work.description" :content="detail.work.description" :lines="3" />
     <el-alert v-if="readonly" title="此作品已封存，可以閱讀、複製與匯出；還原後才能編輯。" type="info" :closable="false" />
     <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
@@ -329,14 +342,18 @@ onBeforeUnmount(() => {
         <div class="work-disclosure-content"><dl class="work-properties"><div><dt>目前階段</dt><dd>{{ workStages[detail.work.stage] }}</dd></div><div v-if="detail.firstCompletedOn"><dt>首次初版完成</dt><dd>{{ detail.firstCompletedOn }}</dd></div><div><dt>階段切換</dt><dd>{{ formatDate(detail.stageChangedAt) }}</dd></div></dl></div>
       </SidePanel>
       <SidePanel as="details" class="work-disclosure" open>
-        <summary class="side-panel-heading"><h2>參考素材</h2><div class="disclosure-actions" @keydown.stop><el-button v-if="!readonly" type="primary" link size="small" :icon="Plus" @click.stop.prevent="picker = true">加入來源</el-button><span class="disclosure-toggle" aria-hidden="true"><span class="when-closed">展開</span><span class="when-open">收合</span></span></div></summary>
+        <summary class="side-panel-heading"><h2>參考素材</h2><div class="disclosure-actions" @keydown.stop><el-button v-if="!readonly" :disabled="!sources.data.value || sources.isFetching.value" type="primary" link size="small" :icon="Plus" @click.stop.prevent="editingMaterial = undefined; materialDialog = true">素材連結</el-button><el-button v-if="!readonly" :disabled="!sources.data.value || sources.isFetching.value" link size="small" @click.stop.prevent="picker = true">探索紀錄</el-button><span class="disclosure-toggle" aria-hidden="true"><span class="when-closed">展開</span><span class="when-open">收合</span></span></div></summary>
         <div class="work-disclosure-content">
           <p v-if="sources.isPending.value">正在載入素材…</p>
           <p v-else-if="sources.isError.value">無法載入素材。<el-button text type="primary" @click="sources.refetch()">重試</el-button></p>
-          <p v-else-if="!sources.data.value?.length" class="work-hint">尚未加入素材，正文可以獨立開始。</p>
-          <article v-for="source in sources.data.value" :key="source.id!" class="work-source side-relation" role="button" tabindex="0" :aria-label="'閱讀全文：' + source.title" @click="reading = source" @keydown.enter.self.prevent="reading = source" @keydown.space.self.prevent="reading = source">
-            <div class="work-source-heading"><strong class="work-source-title">{{ source.title }}</strong><div class="work-source-tools" @click.stop @keydown.stop><el-dropdown v-if="!readonly" trigger="click"><el-button text circle size="small" :icon="MoreFilled" aria-label="素材操作" /><template #dropdown><el-dropdown-menu><el-dropdown-item @click="removeSource(source)">移除關聯</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div></div>
-            <small>{{ source.cardId ? '卡片' : '探索紀錄' }}<template v-if="source.experimentTitle"> · {{ source.experimentTitle }}</template>{{ source.archived ? ' · 已封存' : '' }}</small>
+          <p v-else-if="!sources.data.value?.items.length" class="work-hint">尚未加入素材，正文可以獨立開始。</p>
+          <article v-for="source in sources.data.value?.items" :key="source.id!" class="work-source side-relation">
+            <div class="work-source-heading">
+              <MaterialLinkItem v-if="source.kind === 'LINK' && source.material" :material="source.material" />
+              <button v-else class="work-source-title" @click="reading = source">{{ source.title }}</button>
+              <div class="work-source-tools"><el-dropdown v-if="!readonly" trigger="click"><el-button text circle size="small" :icon="MoreFilled" aria-label="素材操作" /><template #dropdown><el-dropdown-menu><el-dropdown-item v-if="source.kind === 'LINK'" @click="editingMaterial = source; materialDialog = true">編輯素材</el-dropdown-item><el-dropdown-item @click="removeSource(source)">移除關聯</el-dropdown-item></el-dropdown-menu></template></el-dropdown></div>
+            </div>
+            <small>{{ source.kind === 'LINK' ? '素材連結' : '探索紀錄' }}<template v-if="source.experimentTitle"> · {{ source.experimentTitle }}</template>{{ source.archived ? ' · 已封存' : '' }}</small>
           </article>
         </div>
       </SidePanel>
@@ -351,7 +368,8 @@ onBeforeUnmount(() => {
       </SidePanel>
     </aside></div>
     <WorkFormDialog v-if="editingInfo" v-model="editingInfo" :work="detail" @saved="detail = $event" />
-    <WorkSourcePicker v-if="picker" v-model="picker" :work-id="id" @saved="sources.refetch(); invalidate()" />
+    <WorkSourcePicker v-if="picker" v-model="picker" :work-id="id" :expected-version="sources.data.value!.version" @saved="sourcesSaved" />
+    <MaterialLinkDialog v-if="materialDialog && sources.data.value" v-model="materialDialog" :work-id="id" :expected-version="sources.data.value.version" :source="editingMaterial" @saved="sourcesSaved" />
     <WorkSourceReadingDialog v-if="reading" :model-value="true" :source="reading" @update:model-value="reading = undefined" />
     <AppDialog pattern="compact-form" :width="dialog === 'treasure' ? 'min(560px, calc(100vw - 32px))' : 'min(620px, calc(100vw - 32px))'" ref="manualShell" :model-value="!!dialog" :title="dialog === 'next' ? '下次接著做' : dialog === 'stage' ? '編輯首次完成日期' : dialog === 'share' ? '分享資訊' : '收入展品'" :draft="[form, treasureMode, selectedTreasure]" :busy="busy" scroll-body @update:model-value="dialog = ''">
       <el-form class="app-record-form" label-position="top" :disabled="busy" @submit.prevent="saveDialog">
