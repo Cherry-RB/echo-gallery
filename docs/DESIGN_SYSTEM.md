@@ -155,6 +155,8 @@
 - 分頁位於集合結尾，桌面預設靠右；固定側欄模式將分頁放在結果捲動區結尾，保留目前頁與頁面範圍資訊，不另造大型 footer。
 - 續載或無限捲動的集合須表達正在載入、後續失敗及已到底；不得只為形式一致改成分頁。新流程依定位、回看與操作需求選擇資料瀏覽方式。
 - 空、載入、錯誤與無符合結果沿用相同外殼，不因資料狀態換一套頁面幾何。回饋要求見 8.3。
+- 提供手動排序的設定清單使用明確的六點拖曳把手與放置位置提示；保留把手的上下方向鍵及上移／下移操作，不要求使用者必須拖曳。排序共用元件與保存流程見 9.1，不由各功能另造相同互動。
+- 排序完成後直接保存，保存中鎖定再次排序；保存失敗恢復原順序並提示。已保存後的背景刷新失敗，不應還原已保存的排序；清單範圍、權限與版本檢查由業務負責。
 
 ### 4.4 詳情導覽與內容
 
@@ -408,6 +410,7 @@
 | 開啟素材來源 | 一般連結與選填備註 | `src/components/material/MaterialLinkItem.vue` | 連結新分頁開啟並保留原網址，不背景抓取全文、預覽或收藏狀態；素材不能套用議題全文閱讀操作 |
 | 跨分頁選取議題或站內來源 | 候選＋已選／設定 | `src/components/ui/PickerWorkspace.vue`、`SelectionSummary.vue`；參考 `src/components/work/WorkSourcePicker.vue` | 重用選取與摘要體驗；資料來源、搜尋、上限及保存語意仍由業務決定。手動輸入的素材網址不是候選查詢，不為一致外觀恢復跨區收藏選擇器 |
 | 選擇既有標籤組成主題 | 搜尋＋跨頁複選＋已選標籤 | `CardThemeBoardManagerDialog.vue`；對照 `src/views/center/TagCenter.vue` | 只接受既有標籤 ID，不直接套用可新建標籤的 `TagSelection`；空搜尋仍能瀏覽 |
+| 調整設定清單順序 | 拖曳把手＋鍵盤及選單替代操作 | `src/components/ui/SortableList.vue`、`src/utils/composables/useCollectionOrder.ts`；參考主題看板與領域管理 | 共用放置提示、操作鎖定、保存及失敗還原；項目內容、可排序範圍、權限與 API 由業務決定 |
 | 不改排程地連續欣賞卡片 | 單卡閱讀＋固定導覽 | `src/views/boards/CardWanderReader.vue`、`src/utils/composables/useCardWanderSession.ts` | 每輪以 seed 與 cursor 維持隨機排列且不重複；上一張與已看下一張重播 session 歷程，新一輪才產生新 seed；不移植今日回顧副作用 |
 | 將整張議題用於作品 | 探索創作內部建立／加入流程 | `src/components/work/UseForWork.vue`、`WorkUseFlow.vue` | 來源只成為作品參考素材；議題詳情可反查既有作品關聯，建立與加入既有作品共用同一流程；不由收藏卡片發起 |
 | 讀取紀錄、歷程或全文 | 歷程閱讀／長文展開 | `HistoryDialog.vue`、`HistoryTimeline.vue`、`HistoryEvent.vue`、`ExpandableText.vue` | 依內容選取事件、時間軸或全文閱讀，不強制所有歷程採雙欄 |
@@ -417,7 +420,7 @@
 | 跨領域回訪思考議題 | 大卡片集合＋搜尋與篩選 | src/views/thinking/ThinkingList.vue、src/components/thinking/ThinkingIssueCard.vue | 卡片主內容開詳情，＋紀錄才新增文字；次數非互動且零次隱藏，領域選填 |
 | 接續一筆想法或嘗試 | 輕量記錄表單 | src/components/thinking/ThinkingRecordDialog.vue | 只輸入本次文字；服務端保存時間、追加前筆與計數；不確定結果重送同一請求，衝突不換版本強送 |
 | 閱讀與整理議題全文 | 閱讀主體＋側欄＋局部表單 | src/views/thinking/ThinkingDetail.vue、ThinkingEditDialog.vue | 更多內容按需展開，最新紀錄獨立保存；任意編輯不計次，錯誤保留草稿並提供複製／下載 |
-| 管理選填領域 | 清單 → 編輯子流程 | src/components/thinking/ThinkingDomainManager.vue | 刪除只取消議題與作品的分類，不連帶刪內容 |
+| 管理選填領域 | 使用中／已封存清單 → 編輯子流程 | src/components/thinking/ThinkingDomainManager.vue | 排序共用上述模式；封存與恢復使用先確認，刪除只取消議題與作品的分類，不連帶刪內容 |
 
 表中的 Vue 檔案是目前程式的查找起點，不表示所有元件皆已人工驗收；業務頁面及元件的實際 props、操作資格與資料生命週期仍須核對原始碼。若參考案例與已確認需求或規範衝突，說明差異，不將既有缺陷升格為全域慣例。
 
@@ -430,6 +433,7 @@
 | 詳情組合 | `src/components/ui/DetailShell.vue`、`src/components/ui/DetailHeading.vue` | 已用於展品；卡片閱讀模式可保留等效組合 |
 | 詳情側欄 | `src/components/ui/SidePanel.vue` | 主題背景、框線、陰影、內距及關聯互動表面；可用原生 section／details，收合狀態與操作由呼叫端管理 |
 | 彈窗外殼 | `src/components/AppDialog.vue` | 寬高、可選 body 捲動、footer 與關閉攔截介面；不自動具備草稿保護 |
+| 清單排序 | `src/components/ui/SortableList.vue`、`src/utils/composables/useCollectionOrder.ts` | 前者提供把手、放置提示與排序事件，後者處理樂觀排序、保存鎖定及失敗還原；目前由主題看板與領域管理共用 |
 | 選擇器 | `src/components/ui/PickerWorkspace.vue`、`src/components/ui/PickerOption.vue`；參考 `src/components/work/WorkSourcePicker.vue`、`src/components/treasure/TreasureSourcePicker.vue` | 站內來源候選與摘要結構；資料資格、設定與保存由業務負責，素材網址則使用素材表單 |
 | 素材欄位與呈現 | `src/components/material/MaterialLinkFields.vue`、`MaterialLinkItem.vue` | 純欄位與連結呈現，不自行查詢收藏、設定 owner 或決定保存時機 |
 | 紀錄與標籤選取 | `src/components/ui/RecordPickerOption.vue`、`src/components/ui/TagSelection.vue` | 共用紀錄候選的日期／行動／發現排列，以及標籤搜尋與選取；不接管業務資料或提交 |
@@ -466,7 +470,7 @@
 | 等級成長操作 | 查看／收合、設定、＋記錄成組；通過條件小標採 primary 引導色，內文維持閱讀色 | 特定唯讀引導標題不因此變成連結；設定／記錄不可改變展開狀態 |
 | 檢定說明與範例 | 等級身分、說明與範例為完整背景群組；內部範例內容依中性表面區分 | 不重複獨占一行放同一徽章，不將整個表單染成等級色 |
 | 全部卡片範圍與檢視工具列 | 桌面可並排主題範圍、管理主題、檢視方式與隨機漫遊；`768px` 以下改為垂直排列，選擇器與所屬管理按鈕使用可用寬度 | 重排不合併主題範圍與檢視語意；所有控制須設 `min-width: 0` 或等效限制，不能靠水平溢出保留桌面排列 |
-| 主題與領域管理 | 清單提供立即管理操作；建立／編輯為保留草稿的子流程，依目前內容調整寬度 | 不固定大型雙欄，不重複顯示空白編輯區；返回清單與關閉外殼依實際草稿處理 |
+| 主題與領域管理 | 清單排序共用把手與保存流程；建立／編輯為保留草稿的子流程，依目前內容調整寬度。領域封存與恢復使用先以 MessageBox 確認 | 不固定大型雙欄，不重複顯示空白編輯區；主題預設設定在編輯表單提交，不將領域的確認流程擴大為所有封存操作的規則 |
 | 標籤查找 | 主題設定提供空搜尋候選、跨頁保留複選及已選標籤；即時防抖搜尋 | 對齊標籤管理的視覺語言，不代表兩處提交時機、建立標籤資格與查詢狀態必須相同 |
 | 單卡漫遊 | 固定頂部提供範圍、前後瀏覽與完整詳情，來源網址以網域文字及緊湊的「開啟來源」按鈕呈現；閱讀本身不寫入回流排程 | 同一輪沿用 seed 與 opaque cursor，依隨機排列向後讀且不重複；上一張與已看下一張重播 session 歷程，輪次結束後由使用者開始新一輪。列表的「隨機排列」共用後端 contract，但各自管理輪次 |
 | 展品創作脈絡 | 詳情頁以獨立彈窗管理素材及來源展品，選擇結果先保留為同一份草稿，按「儲存創作脈絡」才整組提交 | 不將來源選取誤當成已保存，也不套用歷史版建立展品時的來源子流程；取消與離開依 7.3，不能假設還有另一個父表單等待儲存 |
@@ -490,11 +494,13 @@
 
 待辦、缺口、驗收日期與證據應由對應任務追蹤，不在本文件維護容易過期的 `Compliant` 清單。新增長期規則時先合併至所屬章節；避免重複條文與只為單次修正建立的永久資產。
 
-### 9.4 思考場操作邊界（2026-12-24）
+### 9.4 思考場操作邊界（2026-12-26）
 
 - 列表、詳情與總覽共用同一個＋紀錄表單；不從原卡片複製文字，不預填新的下一步或狀態。
 - 議題詳情沿用既有詳情導覽、閱讀層級與側欄元件，依議題內容分組；五種狀態均可編輯與紀錄。
 - 思考場列表、議題詳情及收藏卡片詳情使用 `DetailBackToTop`；顯示時機、手機位置與減少動態效果依元件實作。
 - 本文與最新內容是純文字，不做逐筆紀錄卡；紀錄次數可自行調整，並非完整事件歷程。
 - 領域管理使用現有 AppDialog 表單與返回模式；來源素材沿用 MaterialLinkFields／MaterialLinkItem，作品選取沿用 PickerWorkspace／PickerOption。
+- 領域脈絡與期待的改變在寬版以 1:1 等寬排列、箭頭置中，窄版上下排列；標題與方向箭頭採 `--weight-semibold`，期待的改變與箭頭保留 primary 色。操作留在欄內標題列，不為按鈕額外空出整條內容欄。
+- 領域封存與恢復使用沿用 MessageBox 原生確認，確認前說明分類與議題顯示的變化；取消不保存。封存分類、歸屬資格及內容保留規則見[現行產品設計基準](CURRENT_PRODUCT_DESIGN_BASELINE.md)第 9 節，不以分類封存推定議題或作品唯讀。
 - 舊研究問題回饋、探索主題及試法模板的元件模式已退場；歷史設計不再作為現行入口。
