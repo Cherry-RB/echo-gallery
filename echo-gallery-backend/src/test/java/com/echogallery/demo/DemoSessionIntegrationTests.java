@@ -1,242 +1,58 @@
 package com.echogallery.demo;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
+import java.time.Clock;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.UUID;
-
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.test.web.servlet.MockMvc;
-
-import com.echogallery.card.CardRepository;
-import com.echogallery.cardtheme.CardThemeBoard;
-import com.echogallery.cardtheme.CardThemeBoardRepository;
-import com.echogallery.cardtheme.CardThemeBoardTagMode;
-import com.echogallery.experiment.ExperimentRecordRepository;
-import com.echogallery.experiment.ExperimentTemplateRepository;
-import com.echogallery.experiment.ExperimentTaskRepository;
-import com.echogallery.experiment.ExperimentTopicRepository;
-import com.echogallery.experiment.NourishmentFeelingRepository;
-import com.echogallery.support.IntegrationTestBase;
+import com.echogallery.support.AuthenticatedIntegrationTestBase;
 import com.echogallery.user.UserRepository;
-import com.echogallery.tag.TagRepository;
-import com.echogallery.work.CreativeWorkRepository;
+import com.echogallery.card.CardRepository;
+import com.echogallery.thinking.ThinkingIssueRepository;
 import com.echogallery.work.WorkSourceRepository;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import tools.jackson.databind.ObjectMapper;
-
-/** Demo 資料必須能建立、讀取並在重設或逾期時完整清理新紀錄關聯。 */
-@AutoConfigureMockMvc
-class DemoSessionIntegrationTests extends IntegrationTestBase {
-
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
+class DemoSessionIntegrationTests extends AuthenticatedIntegrationTestBase {
     @Autowired DemoSessionService demos;
     @Autowired UserRepository users;
     @Autowired CardRepository cards;
-    @Autowired CardThemeBoardRepository themeBoards;
-    @Autowired TagRepository tags;
-    @Autowired CreativeWorkRepository works;
-    @Autowired WorkSourceRepository workSources;
-    @Autowired ExperimentRecordRepository records;
-    @Autowired ExperimentTemplateRepository templates;
-    @Autowired ExperimentTopicRepository topics;
-    @Autowired ExperimentTaskRepository experimentTasks;
-    @Autowired NourishmentFeelingRepository nourishmentFeelings;
+    @Autowired ThinkingIssueRepository issues;
+    @Autowired WorkSourceRepository sources;
+    @Autowired Clock clock;
 
-    @Test
-    void resetClearsTemplateAndItsLinkedRecord() throws Exception {
-        DemoSession session = start("writing");
-        long experimentId = createExperiment(session.token(), "模板清理測試");
-        var created = mvc.perform(post("/api/experiment-templates").header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experimentId\":%d,\"method\":\"散步五分鐘\",\"preset\":{\"topicIds\":[],\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"references\":[]}}".formatted(experimentId)))
-                .andExpect(status().isCreated()).andReturn();
-        long templateId = json.readTree(created.getResponse().getContentAsString()).get("id").asLong();
-        var record = mvc.perform(post("/api/experiments/{id}/records", experimentId).header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"測試\",\"recordedOn\":\"2026-11-21\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"%s\",\"linkedTemplateId\":%d}".formatted(UUID.randomUUID(), templateId)))
-                .andExpect(status().isOk()).andReturn();
-        long recordId = json.readTree(record.getResponse().getContentAsString()).get("id").asLong();
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/api/experiment-templates/{id}", templateId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token())))
-                .andExpect(status().isOk());
-        reset(session.token());
-        assertThat(records.findById(recordId)).isEmpty();
-        assertThat(templates.findById(templateId)).isEmpty();
+    @Test void everyLibrarySeedsReadableThinkingAndWorkRelationsThenResetAndExpiryCleanOnlyOwner() throws Exception {
+        for (String library : new String[] {"tech", "writing"}) {
+            var session = read(send(post("/api/auth/demo-sessions"), null, Map.of("library", library)).andExpect(status().isOk()));
+            String token = session.get("token").asText(); long owner = session.get("id").asLong();
+            String other = register(); long privateIssue = issue(other, "另一帳號保留的議題");
+            var list = read(send(get("/api/thinking/issues"), token, null).andExpect(status().isOk()));
+            assertThat(list.get("totalElements").asLong()).isEqualTo(2);
+            long initialId = list.get("content").get(0).get("id").asLong();
+            send(get("/api/thinking/issues/{id}/content", initialId), token, null).andExpect(status().isOk());
+            long unclassified = issue(token, "沒有領域也必須清掉");
+            send(post("/api/thinking/issues/{id}/records", unclassified), token,
+                    Map.of("text", "本次測試", "requestId", UUID.randomUUID(), "expectedContentVersion", 0)).andExpect(status().isOk());
+            send(post("/api/thinking/issues/{id}/materials", unclassified), token,
+                    Map.of("material", Map.of("url", "https://example.com/demo"), "expectedMaterialsVersion", 0)).andExpect(status().isOk());
+            long work = read(send(get("/api/creative-works"), token, null)).get("content").get(0).get("id").asLong();
+            send(get("/api/creative-works/{id}/sources", work), token, null).andExpect(jsonPath("$.items[0].kind").value("ISSUE"));
+            send(post("/api/auth/demo-sessions/reset"), token, null).andExpect(status().isOk());
+            em.flush(); em.clear();
+            assertThat(issues.existsById(initialId)).isFalse();
+            assertThat(issues.existsById(unclassified)).isFalse();
+            assertThat(sources.findByWorkIdOrderByIdDesc(work)).isEmpty();
+            assertThat(issues.existsById(privateIssue)).isTrue();
+            assertThat(cards.findAllByUserId(owner)).hasSize(15);
+            var user = users.findById(owner).orElseThrow();
+            user.setDemoExpiresAt(ZonedDateTime.now(clock).minusMinutes(1)); users.saveAndFlush(user);
+            demos.clearExpiredSessions(); em.flush(); em.clear();
+            assertThat(users.existsById(owner)).isFalse();
+            assertThat(issues.findByUserId(owner)).isEmpty();
+            assertThat(cards.findAllByUserId(owner)).isEmpty();
+            assertThat(issues.existsById(privateIssue)).isTrue();
+        }
     }
-
-    @Test
-    void createsIsolatedDemoLibrariesAndResetsTheirCatalog() throws Exception {
-        DemoSession first = start("tech");
-        DemoSession second = start("visual");
-
-        assertThat(cards.findAllByUserId(first.userId())).hasSize(15);
-        assertThat(cards.findAllByUserId(second.userId())).hasSize(15);
-        assertThat(works.countByUserId(first.userId())).isEqualTo(1);
-
-        var changed = cards.findAllByUserId(first.userId()).getFirst();
-        changed.setTitle("重設前的變更");
-        cards.saveAndFlush(changed);
-        reset(first.token());
-
-        assertThat(cards.findAllByUserId(first.userId())).extracting(card -> card.getTitle())
-                .doesNotContain("重設前的變更");
-        assertThat(cards.findAllByUserId(second.userId())).hasSize(15);
-        assertThat(works.countByUserId(first.userId())).isEqualTo(1);
-    }
-
-    @Test
-    void resetClearsNewRecordGraphAndRecordWorkSourcesBeforeDeletingExperiments() throws Exception {
-        DemoSession session = start("writing");
-        long experimentId = createExperiment(session.token(), "新紀錄清理測試");
-        long recordId = createRecord(session.token(), experimentId, "清理前紀錄");
-        long topicId = createTopic(session.token(), experimentId, "整理主題");
-
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put(
-                        "/api/experiments/{experimentId}/records/{recordId}/topics", experimentId, recordId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"topicIds\":[%d],\"expectedVersion\":0}".formatted(topicId)))
-                .andExpect(status().isOk());
-        long workId = works.findAll().stream().filter(work -> work.getUser().getId().equals(session.userId()))
-                .findFirst().orElseThrow().getId();
-        mvc.perform(post("/api/creative-works/{workId}/sources", workId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"expectedVersion\":0,\"sources\":[{\"kind\":\"RECORD\",\"recordId\":%d}]}".formatted(recordId)))
-                .andExpect(status().isOk());
-        assertThat(workSources.existsByRecordId(recordId)).isTrue();
-
-        reset(session.token());
-
-        assertThat(records.findById(recordId)).isEmpty();
-        assertThat(topics.findById(topicId)).isEmpty();
-        assertThat(workSources.existsByRecordId(recordId)).isFalse();
-        assertThat(works.countByUserId(session.userId())).isEqualTo(1);
-    }
-
-    @Test
-    void resetClearsTaskCardsAndFeelingsAfterDeletingTheirExperiments() throws Exception {
-        DemoSession session = start("writing");
-        long experimentId = createExperiment(session.token(), "研究目標清理測試");
-        String feelingBody = mvc.perform(post("/api/nourishment-feelings")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"好奇\",\"colorKey\":\"LAKE\"}"))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long feelingId = json.readTree(feelingBody).get("id").asLong();
-        String taskBody = mvc.perform(post("/api/experiment-tasks")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token()))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"experimentId\":%d,\"nourishmentFeelingId\":%d,\"title\":\"讀一頁書\",\"feelingDirection\":\"WANT\"}"
-                                .formatted(experimentId, feelingId)))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        long taskId = json.readTree(taskBody).get("id").asLong();
-
-        reset(session.token());
-
-        assertThat(experimentTasks.findById(taskId)).isEmpty();
-        assertThat(nourishmentFeelings.findById(feelingId)).isEmpty();
-    }
-
-    @Test
-    void resetClearsMaterialLinksBeforeRemovingTheRecord() throws Exception {
-        DemoSession session = start("tech");
-        long experimentId = createExperiment(session.token(), "Reference cleanup");
-        long recordId = createRecord(session.token(), experimentId, "Reference record");
-        long cardId = cards.findAllByUserId(session.userId()).getFirst().getId();
-
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/experiments/{e}/records/{r}", experimentId, recordId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(session.token())).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(java.util.Map.of("title", "Reference record", "recordedOn", "2026-11-21", "understandingNode", false, "methodCandidate", false, "highlight", "GENERAL", "expectedVersion", 0,
-                                "references", java.util.List.of(java.util.Map.of("url", "https://example.com/card/" + cardId))))))
-                .andExpect(status().isOk());
-
-        reset(session.token());
-
-        assertThat(records.findById(recordId)).isEmpty();
-    }
-
-    @Test
-    void resetClearsThemeBoardsBeforeDeletingDemoCardsAndTags() throws Exception {
-        DemoSession session = start("tech");
-        var tag = tags.findAllByUserId(session.userId()).getFirst();
-        themeBoards.saveAndFlush(new CardThemeBoard(
-                users.findById(session.userId()).orElseThrow(),
-                "Demo theme",
-                CardThemeBoardTagMode.OR,
-                1,
-                java.util.Set.of(tag)));
-
-        reset(session.token());
-
-        assertThat(themeBoards.findAllByUserIdOrdered(session.userId())).isEmpty();
-        assertThat(cards.findAllByUserId(session.userId())).hasSize(15);
-    }
-
-    @Test
-    void expiredDemoSessionDeletesTheNewRecordGraphWithoutTouchingAnotherOwner() throws Exception {
-        DemoSession expired = start("tech");
-        DemoSession active = start("visual");
-        long experimentId = createExperiment(expired.token(), "逾期清理測試");
-        long recordId = createRecord(expired.token(), experimentId, "待清除紀錄");
-        var expiredUser = users.findById(expired.userId()).orElseThrow();
-        expiredUser.setDemoExpiresAt(ZonedDateTime.now().minusMinutes(1));
-        users.saveAndFlush(expiredUser);
-
-        demos.clearExpiredSessions();
-
-        assertThat(users.findById(expired.userId())).isEmpty();
-        assertThat(records.findById(recordId)).isEmpty();
-        assertThat(users.findById(active.userId())).isPresent();
-        assertThat(cards.findAllByUserId(active.userId())).hasSize(15);
-    }
-
-    private DemoSession start(String library) throws Exception {
-        String body = mvc.perform(post("/api/auth/demo-sessions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"library\":\"%s\"}".formatted(library)))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        var response = json.readTree(body);
-        return new DemoSession(response.get("id").asLong(), response.get("token").asText());
-    }
-
-    private void reset(String token) throws Exception {
-        mvc.perform(post("/api/auth/demo-sessions/reset").header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isOk());
-    }
-
-    private long createExperiment(String token, String title) throws Exception {
-        String body = mvc.perform(post("/api/experiments").header(HttpHeaders.AUTHORIZATION, bearer(token))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"%s\"}".formatted(title)))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private long createRecord(String token, long experimentId, String title) throws Exception {
-        String body = mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"%s\",\"recordedOn\":\"2026-11-22\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"%s\"}"
-                                .formatted(title, UUID.randomUUID())))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private long createTopic(String token, long experimentId, String name) throws Exception {
-        String body = mvc.perform(post("/api/experiments/{experimentId}/topics", experimentId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\":\"%s\"}".formatted(name)))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private String bearer(String token) {
-        return "Bearer " + token;
-    }
-
-    private record DemoSession(long userId, String token) {}
 }

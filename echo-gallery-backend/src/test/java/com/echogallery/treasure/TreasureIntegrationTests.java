@@ -18,7 +18,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.echogallery.support.IntegrationTestBase;
 import com.echogallery.card.CardRepository;
 import com.echogallery.demo.DemoSessionService;
-import com.echogallery.experiment.ExperimentRepository;
+import com.echogallery.thinking.ThinkingService;
 import com.echogallery.tag.TagRepository;
 import com.echogallery.user.UserRepository;
 import tools.jackson.databind.JsonNode;
@@ -38,7 +38,7 @@ class TreasureIntegrationTests extends IntegrationTestBase {
     @Autowired DemoSessionService demo;
     @Autowired UserRepository users;
     @Autowired CardRepository cards;
-    @Autowired ExperimentRepository experiments;
+    @Autowired ThinkingService thinking;
     @Autowired TagRepository tags;
     @Autowired TransactionTemplate transactions;
     private final Set<Long> owners = new HashSet<>();
@@ -49,8 +49,7 @@ class TreasureIntegrationTests extends IntegrationTestBase {
             for (Long owner : owners) {
                 if (!users.existsById(owner)) continue;
                 lifecycle.clearOwner(owner);
-                experiments.deleteAll(experiments.findAllByUserId(owner));
-                experiments.flush();
+                thinking.clearOwner(owner);
                 cards.deleteAll(cards.findAllByUserId(owner));
                 cards.flush();
                 tags.deleteAll(tags.findAllByUserId(owner));
@@ -272,11 +271,9 @@ class TreasureIntegrationTests extends IntegrationTestBase {
         send(get("/api/treasures/{id}", id), token, null).andExpect(jsonPath("$.rank").value("STONE"))
                 .andExpect(jsonPath("$.activeTrial.status").value("PLANNED"));
         long card = json(send(post("/api/cards"), other, Map.of("type", "note", "title", "私人來源", "cardNote", "不可跨 owner")).andExpect(status().isOk())).get("id").asLong();
-        long experiment = json(send(post("/api/experiments"), other, Map.of("title", "私人實驗")).andExpect(status().isOk())).get("id").asLong();
         data.remove("rank"); data.put("sourceCardIds", List.of(card));
         send(post("/api/treasures"), token, data).andExpect(status().isBadRequest());
-        data.remove("sourceCardIds"); data.put("sourceExperimentId", experiment);
-        send(post("/api/treasures"), token, data).andExpect(status().isNotFound());
+
     }
 
     @Test
@@ -498,18 +495,15 @@ class TreasureIntegrationTests extends IntegrationTestBase {
     void deletingCardAndExperimentKeepsMaterialsAndDetachesOnlyInternalSource() throws Exception {
         String token = register();
         long card = json(send(post("/api/cards"), token, Map.of("type", "note", "title", "原卡片")).andExpect(status().isOk())).get("id").asLong();
-        long experiment = json(send(post("/api/experiments"), token, Map.of("title", "來源研究")).andExpect(status().isOk())).get("id").asLong();
         String url = "https://example.com/card/" + card;
         var content = content("素材獨立的成果", List.of());
         content.put("materials", List.of(Map.of("url", url), Map.of("url", "https://example.com/another")));
-        content.put("sourceExperimentId", experiment);
         long id = json(send(post("/api/treasures"), token, content).andExpect(status().isOk())).get("id").asLong();
         send(post("/api/treasures/{id}/yields", id), token, yieldPayload(LocalDate.now(clock))).andExpect(status().isOk());
         send(delete("/api/cards/{id}", card), token, null).andExpect(status().isOk());
-        send(delete("/api/experiments/{id}", experiment), token, null).andExpect(status().isNoContent());
         send(get("/api/treasures/{id}", id), token, null).andExpect(jsonPath("$.materials.length()").value(2))
                 .andExpect(jsonPath("$.materials[0].url").value(url)).andExpect(jsonPath("$.sourceExperiment").doesNotExist())
-                .andExpect(jsonPath("$.sourcesVersion").value(1)).andExpect(jsonPath("$.yieldCount").value(1));
+                .andExpect(jsonPath("$.sourcesVersion").value(0)).andExpect(jsonPath("$.yieldCount").value(1));
     }
     @Test
     void demoResetAndExpiryCleanTreasureSourcesTrialsYieldsAndExperiments() throws Exception {
@@ -517,8 +511,7 @@ class TreasureIntegrationTests extends IntegrationTestBase {
         String token = session.get("token").asText();
         long owner = session.get("id").asLong(); owners.add(owner);
         long card = cards.findAllByUserId(owner).getFirst().getId();
-        long experiment = json(send(post("/api/experiments"), token, Map.of("title", "Demo 實驗")).andExpect(status().isOk())).get("id").asLong();
-        Map<String, Object> content = content("Demo 成果", List.of()); content.put("materials", List.of(Map.of("url", "https://example.com/card/" + card))); content.put("sourceExperimentId", experiment);
+        Map<String, Object> content = content("Demo 成果", List.of()); content.put("materials", List.of(Map.of("url", "https://example.com/card/" + card)));
         long source = json(send(post("/api/treasures"), token, content).andExpect(status().isOk())).get("id").asLong();
         long id = create(token, "Demo 衍生", List.of(source));
         long demoTrial = json(send(post("/api/treasures/{id}/trials", id), token, trial("PLANNED", null)).andExpect(status().isOk())).get("id").asLong();
@@ -528,7 +521,7 @@ class TreasureIntegrationTests extends IntegrationTestBase {
         send(get("/api/treasures/{id}", id), token, null).andExpect(status().isOk());
         JsonNode reset = json(send(post("/api/auth/demo-sessions/reset"), token, null).andExpect(status().isOk()));
         assertThat(treasures.countByUserIdAndArchivedFalse(owner)).isZero();
-        assertThat(experiments.findAllByUserId(owner)).isEmpty();
+        send(get("/api/thinking/issues"), token, null).andExpect(jsonPath("$.totalElements").value(2));
         token = reset.get("token").asText();
         create(token, "到期前成果", List.of());
         var user = users.findById(owner).orElseThrow(); user.setDemoExpiresAt(ZonedDateTime.now(clock).minusMinutes(1)); users.saveAndFlush(user);

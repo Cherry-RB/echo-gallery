@@ -3,13 +3,14 @@ import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { describe, expect, it, vi } from 'vitest'
 import WorkSourcePicker from './WorkSourcePicker.vue'
 const api = vi.hoisted(() => ({ candidates: vi.fn(), addSources: vi.fn() }))
-vi.mock('../../utils/api/workApi', () => ({ workApi: { ...api, experiments: vi.fn().mockResolvedValue([{ id: 9, title: '研究領域' }]) } }))
+vi.mock('../../utils/api/workApi', () => ({ workApi: { ...api, domains: vi.fn().mockResolvedValue([{ id: 9, title: '領域' }]) } }))
+vi.mock('../../utils/api/thinkingApi', () => ({ thinkingApi: { content: vi.fn() } }))
 vi.mock('../../utils/api/cardApi', () => ({ cardApi: { getCard: vi.fn() } }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ beforeEach: () => vi.fn() }) }))
 describe('參考素材跨範圍選取', () => {
   it('跨卡片分頁保留多選，提交失敗仍保留選取且可重試', async () => {
-    const card = { id: null, kind: 'RECORD', material: null, recordId: 1, title: '卡片來源', text: '完整卡片', experimentId: null, experimentTitle: null, archived: true }
-    const nextCard = { ...card, recordId: 8, title: '第二頁卡片', text: '第二張全文' }
+    const card = { id: null, kind: 'ISSUE', material: null, issueId: 1, title: '卡片來源', text: '完整卡片', domainId: null, domainTitle: null, archived: true }
+    const nextCard = { ...card, issueId: 8, title: '第二頁卡片', text: '第二張全文' }
     api.candidates.mockImplementation(async ({ page }) => ({ content: [page ? nextCard : card], totalElements: 21, totalPages: 2 }))
     api.addSources.mockRejectedValueOnce(new Error('離線')).mockResolvedValueOnce({ version: 1, items: [] })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
@@ -23,7 +24,7 @@ describe('參考素材跨範圍選取', () => {
       'el-input': true, 'el-select': true, 'el-option': true, 'el-pagination': { name: 'Pagination', props: ['currentPage'], emits: ['update:currentPage'], template: '<nav />' },
       'el-alert': { props: ['title'], template: '<p>{{ title }}<slot /></p>' },
     } } })
-    ;(wrapper.vm as unknown as { experimentId: number }).experimentId = 9
+    ;(wrapper.vm as unknown as { domainId: number }).domainId = 9
     try {
       await vi.waitFor(() => expect(wrapper.text()).toContain('卡片來源'))
       await wrapper.get('.picker-option').trigger('click')
@@ -43,7 +44,7 @@ describe('參考素材跨範圍選取', () => {
       expect(wrapper.text()).toContain('已選 2 筆'); expect(wrapper.emitted('saved')).toBeUndefined()
       await wrapper.findAll('button').find(b => b.text() === '加入 2 筆素材')!.trigger('click')
       await vi.waitFor(() => expect(wrapper.emitted('saved')).toBeTruthy())
-      expect(api.addSources.mock.calls[1]![1]).toEqual([{ kind: 'RECORD', recordId: 1 }, { kind: 'RECORD', recordId: 8 }])
+      expect(api.addSources.mock.calls[1]![1]).toEqual([{ kind: 'ISSUE', issueId: 1 }, { kind: 'ISSUE', issueId: 8 }])
       expect(api.addSources.mock.calls[1]![2]).toBe(0)
       expect(wrapper.emitted('update:modelValue')).toEqual([[false]])
     } finally { wrapper.unmount(); client.clear() }

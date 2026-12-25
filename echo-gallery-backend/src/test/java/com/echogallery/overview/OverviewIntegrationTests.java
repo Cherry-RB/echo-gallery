@@ -1,96 +1,31 @@
 package com.echogallery.overview;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
-import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
-
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.web.servlet.MockMvc;
+import com.echogallery.support.AuthenticatedIntegrationTestBase;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
-import com.echogallery.support.IntegrationTestBase;
-
-import tools.jackson.databind.ObjectMapper;
-
-/** 探索總覽只讀取探索紀錄與本地素材，不查詢收藏內容。 */
-@AutoConfigureMockMvc
-class OverviewIntegrationTests extends IntegrationTestBase {
-
-    @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
-    @Autowired JdbcTemplate jdbc;
-
-    @Test
-    void readsStudioRecordsAndGenericMaterialsWithoutCollectionMetrics() throws Exception {
-        String token = register("overview-record-owner");
-        long experimentId = createExperiment(token);
-        long cardId = createCard(token);
-        jdbc.update("update cards set created_at = ? where id = ?", OffsetDateTime.now().minusDays(60), cardId);
-        long recordId = createRecord(token, experimentId);
-
-        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put("/api/experiments/{e}/records/{r}", experimentId, recordId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(java.util.Map.of("content", "新的觀察", "recordedOn", "2026-11-22", "understandingNode", false, "methodCandidate", false, "highlight", "GENERAL", "expectedVersion", 0,
-                                "references", java.util.List.of(java.util.Map.of("url", "https://example.com/card/" + cardId, "label", "泛用素材"))))))
-                .andExpect(status().isOk());
-
-        mvc.perform(get("/api/overview/current").header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.activeExperimentCount").value(1))
-                .andExpect(jsonPath("$.todayReturnPoolCount").doesNotExist())
-                .andExpect(jsonPath("$.experimentTries[0].experimentId").value(experimentId))
-                .andExpect(jsonPath("$.experimentTries[0].summary").value("新的觀察"))
-                .andExpect(jsonPath("$.experimentTries[0].explorationRecordCount").value(1));
-        mvc.perform(get("/api/overview/recent").param("periodDays", "30")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.period.flow").doesNotExist())
-                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].url").value("https://example.com/card/" + cardId))
-                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].cardId").doesNotExist())
-                .andExpect(jsonPath("$.period.recentExperimentMaterials[0].experimentId").value(experimentId));
+class OverviewIntegrationTests extends AuthenticatedIntegrationTestBase {
+    @Test void overviewUsesOwnedActiveIssuesAndActualAppendReceiptsRatherThanEditableCounter() throws Exception {
+        String token = register(); long id = issue(token, "可接續的議題");
+        long paused = issue(token, "暫放");
+        send(patch("/api/thinking/issues/{id}/info", paused), token, Map.of("status", "PAUSED", "expectedInfoVersion", 0));
+        issue(register(), "他人的內容");
+        send(put("/api/thinking/issues/{id}/counter", id), token, Map.of("value", 120, "expectedCounterVersion", 0)).andExpect(status().isOk());
+        var append = Map.of("text", "一次真正的補充", "requestId", UUID.randomUUID(), "expectedContentVersion", 0);
+        send(post("/api/thinking/issues/{id}/records", id), token, append).andExpect(status().isOk());
+        send(post("/api/thinking/issues/{id}/records", id), token, append).andExpect(status().isOk());
+        send(post("/api/thinking/issues/{id}/materials", id), token,
+                Map.of("material", Map.of("url", "https://example.com/source"), "expectedMaterialsVersion", 0)).andExpect(status().isOk());
+        send(get("/api/overview/current"), token, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.activeIssueCount").value(1))
+                .andExpect(jsonPath("$.thinkingIssues[0].id").value(id))
+                .andExpect(jsonPath("$.thinkingIssues[0].recordCount").value(121));
+        send(get("/api/overview/recent").param("periodDays", "7"), token, null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.period.activities[?(@.key == 'thinking-record')].value").value(org.hamcrest.Matchers.contains(1)))
+                .andExpect(jsonPath("$.period.recentThinkingMaterials[0].issueId").value(id));
+        send(get("/api/overview/recent").param("periodDays", "8"), token, null).andExpect(status().isBadRequest());
     }
-
-    private String register(String username) throws Exception {
-        String body = mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content(json.writeValueAsString(new Registration(username, username + "@example.com", "password123"))))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("token").asText();
-    }
-
-    private long createExperiment(String token) throws Exception {
-        String body = mvc.perform(post("/api/experiments").header(HttpHeaders.AUTHORIZATION, bearer(token))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"首頁紀錄實驗\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private long createCard(String token) throws Exception {
-        String body = mvc.perform(post("/api/cards").header(HttpHeaders.AUTHORIZATION, bearer(token))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"type\":\"note\",\"title\":\"首頁參考卡\"}"))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private long createRecord(String token, long experimentId) throws Exception {
-        String body = mvc.perform(post("/api/experiments/{experimentId}/records", experimentId)
-                        .header(HttpHeaders.AUTHORIZATION, bearer(token)).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"content\":\"新的觀察\",\"recordedOn\":\"2026-11-22\",\"understandingNode\":false,\"methodCandidate\":false,\"highlight\":\"GENERAL\",\"requestId\":\"%s\"}"
-                                .formatted(UUID.randomUUID())))
-                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-        return json.readTree(body).get("id").asLong();
-    }
-
-    private String bearer(String token) {
-        return "Bearer " + token;
-    }
-
-    private record Registration(String username, String email, String password) {}
 }

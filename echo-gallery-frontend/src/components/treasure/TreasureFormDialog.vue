@@ -6,11 +6,11 @@ import AppDialog from '../AppDialog.vue'
 import CoverImageField from '../ui/CoverImageField.vue'
 import FieldCounter from '../ui/FieldCounter.vue'
 import { imageUrlError } from '../../utils/imageUrl'
-import type { TreasureBasicContent, TreasureContent, TreasureDetail, TreasureReference } from '../../types/treasure'
+import type { TreasureBasicContent, TreasureContent, TreasureDetail } from '../../types/treasure'
 import { treasureApi } from '../../utils/api/treasureApi'
 import { contentOf, errorMessage, today } from '../../utils/treasure'
 
-const props = defineProps<{ modelValue: boolean; treasure?: TreasureDetail; prefill?: Partial<TreasureContent>; sourceExperiment?: TreasureReference; createHandler?: (data: TreasureContent) => Promise<TreasureDetail> }>()
+const props = defineProps<{ modelValue: boolean; treasure?: TreasureDetail; prefill?: Partial<TreasureContent>; createHandler?: (data: TreasureContent) => Promise<TreasureDetail> }>()
 const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [TreasureDetail] }>()
 const form = reactive(contentOf())
 const saving = ref(false)
@@ -31,7 +31,7 @@ const save = async () => {
   saving.value = true; error.value = ''
   try {
     const basic: TreasureBasicContent = { title: form.title.trim(), description: form.description, artifactUrl: form.artifactUrl, coverImageUrl: form.coverImageUrl, acquiredOn: form.acquiredOn }
-    const result = props.treasure ? await treasureApi.update(props.treasure.id, basic) : await (props.createHandler ?? treasureApi.create)({ ...basic, materials: [], sourceExperimentId: props.sourceExperiment?.id ?? null, sourceTreasureIds: [] })
+    const result = props.treasure ? await treasureApi.update(props.treasure.id, basic) : await (props.createHandler ?? treasureApi.create)({ ...basic, materials: [], sourceTreasureIds: [] })
     await Promise.all([queryClient.invalidateQueries({ queryKey: ['treasures'] }), queryClient.invalidateQueries({ queryKey: ['overview'] })])
     ElMessage.success(props.treasure ? '展品資料已儲存。' : '已建立展品。')
     emit('saved', result); emit('update:modelValue', false)

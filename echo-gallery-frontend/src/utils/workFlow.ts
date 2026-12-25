@@ -1,9 +1,9 @@
 import { shallowRef } from 'vue'
 
 export interface WorkUseTarget {
-  recordIds?: number[]
-  recordTitle?: string
-  experimentId?: number
+  issueIds?: number[]
+  issueTitle?: string
+  domainId?: number
   returnToHistory?: boolean
 }
 

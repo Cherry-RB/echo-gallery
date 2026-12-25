@@ -8,7 +8,7 @@ import lombok.Setter;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 import com.echogallery.user.User;
-import com.echogallery.experiment.Experiment;
+import com.echogallery.thinking.ThinkingDomain;
 import com.echogallery.treasure.Treasure;
 
 @Entity @Table(name = "creative_works", indexes = @Index(name = "idx_work_owner_edited", columnList = "user_id,edited_at"))
@@ -23,8 +23,8 @@ public class CreativeWork {
     @OnDelete(action = OnDeleteAction.CASCADE) private User user;
     @Column(nullable = false, length = 255) private String title;
     @Column(columnDefinition = "TEXT") private String description;
-    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "experiment_id")
-    @OnDelete(action = OnDeleteAction.SET_NULL) private Experiment experiment;
+    @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "domain_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL) private ThinkingDomain domain;
     @ManyToOne(fetch = FetchType.LAZY) @JoinColumn(name = "treasure_id")
     @OnDelete(action = OnDeleteAction.SET_NULL) private Treasure treasure;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Mode editorMode = Mode.INTERNAL;

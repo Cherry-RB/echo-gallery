@@ -7,21 +7,21 @@ import WorkFormDialog from './WorkFormDialog.vue'
 import WorkResumeEntry from './WorkResumeEntry.vue'
 import { Plus } from '@element-plus/icons-vue'
 import SectionHeader from '../ui/SectionHeader.vue'
-const props = defineProps<{ experimentId?: number; compact?: boolean; hideEmpty?: boolean }>()
+const props = defineProps<{ domainId?: number; compact?: boolean; hideEmpty?: boolean }>()
 const router = useRouter(), creating = ref(false)
-const params = computed(() => ({ experimentId: props.experimentId, size: 3 }))
+const params = computed(() => ({ domainId: props.domainId, size: 3 }))
 const query = useQuery({ queryKey: ['works', 'resume', params], queryFn: () => workApi.list(params.value) })
 const hidden = computed(() => props.hideEmpty && query.isSuccess.value && query.data.value?.totalElements === 0)
 </script>
 <template>
   <section v-if="!hidden" class="resume-work" :class="{ 'resume-work--compact': compact }">
-    <SectionHeader eyebrow="創作台" :title="experimentId ? '正在製作' : '接著創作'" :count="compact ? query.data.value?.totalElements : undefined"><template #actions><el-button :icon="Plus" :text="compact" :type="compact ? 'primary' : undefined" @click="creating = true">建立作品</el-button><router-link class="resume-all" :to="{ path: '/works', query: experimentId ? { experimentId } : {} }">{{ compact ? '查看全部' : '查看全部作品' }}</router-link></template></SectionHeader>
+    <SectionHeader eyebrow="創作台" :title="domainId ? '正在製作' : '接著創作'" :count="compact ? query.data.value?.totalElements : undefined"><template #actions><el-button :icon="Plus" :text="compact" :type="compact ? 'primary' : undefined" @click="creating = true">建立作品</el-button><router-link class="resume-all" :to="{ path: '/works', query: domainId ? { domainId } : {} }">{{ compact ? '查看全部' : '查看全部作品' }}</router-link></template></SectionHeader>
     <p v-if="query.isPending.value">正在載入作品…</p>
     <el-alert v-else-if="query.isError.value" title="無法載入作品" type="error" :closable="false"><el-button @click="query.refetch()">重新載入</el-button></el-alert>
-    <div v-else-if="query.data.value?.content.length" class="resume-list" :class="{ 'resume-list--experiment': experimentId }"><WorkResumeEntry v-for="w in query.data.value.content" :key="w.id" :work="w" :compact="compact" /></div>
-    <p v-else-if="compact" class="resume-note">{{ experimentId ? '此實驗目前沒有未封存的作品。' : '目前沒有未封存的作品。' }}可以先建立一件作品，留下想接著做的事。</p>
-    <p class="resume-note" v-if="experimentId && (query.data.value?.totalElements ?? 0) > 3">顯示最近編輯的 3 件作品，其餘可在創作台查看。</p>
-    <WorkFormDialog v-if="creating" v-model="creating" :experiment-id="experimentId" @saved="router.push(`/works/${$event.work.id}`)" />
+    <div v-else-if="query.data.value?.content.length" class="resume-list" :class="{ 'resume-list--experiment': domainId }"><WorkResumeEntry v-for="w in query.data.value.content" :key="w.id" :work="w" :compact="compact" /></div>
+    <p v-else-if="compact" class="resume-note">{{ domainId ? '此領域目前沒有未封存的作品。' : '目前沒有未封存的作品。' }}可以先建立一件作品，留下想接著做的事。</p>
+    <p class="resume-note" v-if="domainId && (query.data.value?.totalElements ?? 0) > 3">顯示最近編輯的 3 件作品，其餘可在創作台查看。</p>
+    <WorkFormDialog v-if="creating" v-model="creating" :domain-id="domainId" @saved="router.push(`/works/${$event.work.id}`)" />
   </section>
 </template>
 <style scoped>

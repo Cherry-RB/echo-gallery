@@ -51,8 +51,8 @@ const openChallenge = (mode: 'route' | 'help' | 'edit' | 'attempt', rank?: Treas
   dialogRank.value = rank ?? dialogRank.value
   initialMode.value = mode; trialVisible.value = true
 }
-const hasSources = computed(() => !!treasure.value && Boolean(treasure.value.materials.length || treasure.value.sourceExperiment || treasure.value.sourceTreasures.length))
-const sourceCount = computed(() => treasure.value ? treasure.value.materials.length + treasure.value.sourceTreasures.length + (treasure.value.sourceExperiment ? 1 : 0) : undefined)
+const hasSources = computed(() => !!treasure.value && Boolean(treasure.value.materials.length || treasure.value.sourceTreasures.length))
+const sourceCount = computed(() => treasure.value ? treasure.value.materials.length + treasure.value.sourceTreasures.length : undefined)
 const refresh = () => Promise.all([queryClient.invalidateQueries({ queryKey: ['treasures'] }), queryClient.invalidateQueries({ queryKey: ['overview'] }), queryClient.invalidateQueries({ queryKey: ['treasure-source-picker'] })])
 const archive = async () => {
   if (busy.value || !treasure.value) return
@@ -116,12 +116,11 @@ const handleCommand = (command: string) => {
               <template #title-extra><span class="metadata lineage-count">{{ sourceCount }} 個來源<span v-if="derived.data.value"> · {{ derived.data.value.totalElements }} 件衍生成果</span></span></template>
               <template #actions><el-button @click="sourceVisible = true">管理來源</el-button></template>
             </SectionHeader>
-            <p v-if="!hasSources && !derived.isLoading.value && !derived.isError.value && !derived.data.value?.content.length" class="lineage-empty">尚未建立創作脈絡。可從「管理來源」關聯卡片、實驗或其他展品。</p>
+            <p v-if="!hasSources && !derived.isLoading.value && !derived.isError.value && !derived.data.value?.content.length" class="lineage-empty">尚未建立創作脈絡。可從「管理來源」加入素材或關聯其他展品。</p>
             <div v-if="hasSources" class="lineage-branch">
               <span class="lineage-label">來自</span>
               <div class="lineage-links">
                 <MaterialLinkItem v-for="(material, index) in treasure.materials" :key="material.id ?? index" :material="material" />
-                <router-link v-if="treasure.sourceExperiment" :to="`/experiments/${treasure.sourceExperiment.id}`">實驗 · {{ treasure.sourceExperiment.title }}</router-link>
                 <router-link v-for="source in treasure.sourceTreasures" :key="source.id" :to="`/treasures/${source.id}`">展品 · {{ source.title }}</router-link>
               </div>
             </div>

@@ -35,7 +35,7 @@ describe('工作區與登入返回入口', () => {
 
   it.each([
     ['/board/today', 'collection'], ['/card/75', 'collection'], ['/overview/cards', 'collection'],
-    ['/overview', 'studio'], ['/experiments/templates', 'studio'], ['/works/3', 'studio'], ['/treasures/2', 'studio'],
+    ['/overview', 'studio'], ['/thinking', 'studio'], ['/thinking/8', 'studio'], ['/experiments/templates', 'studio'], ['/works/3', 'studio'], ['/treasures/2', 'studio'],
     ['/goals/1', 'common'], ['/login', 'common'],
   ])('%s 屬於 %s，兩個分頁各自按路徑判斷', (path, workspace) => {
     expect(workspaceForPath(path)).toBe(workspace)

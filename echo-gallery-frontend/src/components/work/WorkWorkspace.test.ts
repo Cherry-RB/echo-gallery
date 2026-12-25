@@ -16,7 +16,7 @@ vi.mock('../../utils/api/workApi', () => ({ workApi: { sources: vi.fn().mockReso
 vi.mock('../../utils/api/request', () => ({ default: vi.fn() }))
 vi.mock('../../utils/api/treasureApi', () => ({ treasureApi: { list: vi.fn().mockResolvedValue({ content: [] }) } }))
 const clients: QueryClient[] = [], wrappers: ReturnType<typeof mount>[] = []
-const base: WorkDetail = { work: { id: 987, title: '工作區測試', description: '', experimentId: null, experimentTitle: null, editorMode: 'INTERNAL', stage: 'WORKING', nextStep: '', published: false, archived: false, treasureId: null, characterCount: 0, editedAt: '2026-10-20T10:00:00Z' }, body: '**正文**', bodyVersion: 0, ideas: '', ideasVersion: 0, manuscript: '', manuscriptVersion: 0, externalUrl: null, firstCompletedOn: null, stageChangedAt: '2026-10-20T10:00:00Z', shareUrl: null, sharedOn: null, shareNote: null }
+const base: WorkDetail = { work: { id: 987, title: '工作區測試', description: '', domainId: null, domainTitle: null, editorMode: 'INTERNAL', stage: 'WORKING', nextStep: '', published: false, archived: false, treasureId: null, characterCount: 0, editedAt: '2026-10-20T10:00:00Z' }, body: '**正文**', bodyVersion: 0, ideas: '', ideasVersion: 0, manuscript: '', manuscriptVersion: 0, externalUrl: null, firstCompletedOn: null, stageChangedAt: '2026-10-20T10:00:00Z', shareUrl: null, sharedOn: null, shareNote: null }
 function render(initial: WorkDetail) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }); clients.push(client)
   const wrapper = mount(WorkWorkspace, { props: { initial }, global: { plugins: [[VueQueryPlugin, { queryClient: client }]], stubs: {
@@ -101,7 +101,7 @@ describe('作品工作區模式與封存', () => {
   })
 
   it('參考素材整塊可閱讀，長篇下一步使用共用展開元件', async () => {
-    const source = { id: 6, kind: 'RECORD' as const, material: null, recordId: 7, title: '來源卡片', text: '', experimentId: null, experimentTitle: null, archived: false }
+    const source = { id: 6, kind: 'ISSUE' as const, material: null, issueId: 7, title: '來源卡片', text: '', domainId: null, domainTitle: null, archived: false }
     vi.mocked(workApi.sources).mockResolvedValueOnce({ version: 0, items: [source] })
     const d = structuredClone(base); d.work.nextStep = '下一步'.repeat(200)
     const wrapper = render(d)
@@ -110,7 +110,7 @@ describe('作品工作區模式與封存', () => {
     await wrapper.get('.work-source-title').trigger('click')
     expect(wrapper.findComponent(WorkSourceReadingDialog).props('source')).toEqual(source)
     expect(wrapper.findComponent(ExpandableText).props()).toMatchObject({ content: d.work.nextStep, lines: 3 })
-    expect(wrapper.findAll('.work-disclosure > summary button').map(button => button.text())).toEqual(['素材連結', '探索紀錄', '編輯分享資訊'])
+    expect(wrapper.findAll('.work-disclosure > summary button').map(button => button.text())).toEqual(['素材連結', '議題', '編輯分享資訊'])
   })
   it('正文儲存成功後同步詳情字元數，並讓總覽與列表重新取得摘要', async () => {
     const saved = { body: '新稿😀', bodyVersion: 1, editedAt: '2026-10-22T10:00:00Z' }

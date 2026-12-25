@@ -4,7 +4,7 @@ export const workspaceEntries = { collection: '/board/today', studio: '/overview
 
 export function workspaceForPath(path: string): Workspace {
   if (/^\/(?:card(?:\/|$)|board\/(?!goals)|search(?:\/|$)|center\/tag(?:\/|$)|overview\/cards(?:\/|$))/.test(path)) return 'collection'
-  if (/^\/(?:overview|experiments|works|treasures)(?:\/|$)/.test(path)) return 'studio'
+  if (/^\/(?:overview|thinking|experiments|works|treasures)(?:\/|$)/.test(path)) return 'studio'
   return 'common'
 }
 

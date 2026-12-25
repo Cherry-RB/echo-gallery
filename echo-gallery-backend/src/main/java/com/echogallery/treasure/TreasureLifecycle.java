@@ -17,12 +17,6 @@ public class TreasureLifecycle {
     private final com.echogallery.work.WorkLifecycle workLifecycle;
 
     @Transactional
-    public void detachExperiment(Long userId, Long experimentId) {
-        userLocks.lockOwner(userId);
-        treasures.detachExperiment(experimentId);
-    }
-
-    @Transactional
     public void clearOwner(Long userId) {
         userLocks.lockOwner(userId);
         workLifecycle.clearOwner(userId);

@@ -15,7 +15,7 @@ function render(yields: TreasureEvent[] = [], progress: TreasureEvent[] = []) {
   state.recent.mockResolvedValue({ period: {
     flow: { reengagedCardCount: 0, reviewedCardCount: 0 },
     treasureGrowth: { collectedCount: 0, promotedTreasureCount: 0, yieldTreasureCount: 0, yieldRecordCount: 0 },
-    recentTreasureYields: yields, recentTreasureProgress: progress, activities: [], recentExperimentMaterials: [],
+    recentTreasureYields: yields, recentTreasureProgress: progress, activities: [], recentThinkingMaterials: [],
   } })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   clients.push(client)

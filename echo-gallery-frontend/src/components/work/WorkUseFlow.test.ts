@@ -8,7 +8,7 @@ import AppDialog from '../AppDialog.vue'
 const api = vi.hoisted(() => ({
   candidates: vi.fn(),
   sources: vi.fn().mockResolvedValue({ version: 0, items: [] }),
-  experiments: vi.fn().mockResolvedValue([]),
+  domains: vi.fn().mockResolvedValue([]),
   list: vi.fn().mockResolvedValue({ content: [] }),
   addSources: vi.fn().mockResolvedValue([]),
 }))
@@ -18,7 +18,7 @@ vi.mock('../../utils/api/workApi', () => ({ workApi: api }))
 vi.mock('../../utils/api/cardApi', () => ({ cardApi: { getCard: vi.fn() } }))
 vi.mock('vue-router', () => ({ useRouter: () => ({ push: navigation.push, beforeEach: () => vi.fn() }) }))
 
-describe('從探索紀錄用於作品', () => {
+describe('從議題用於作品', () => {
   const clients: QueryClient[] = []
   const wrappers: ReturnType<typeof mount>[] = []
 
@@ -29,8 +29,8 @@ describe('從探索紀錄用於作品', () => {
   })
 
   it('卡片直接選擇作品，暫選不提交，確認後維持原有作品導向', async () => {
-    api.list.mockResolvedValue({ content: [{ id: 22, title: '已有作品', stage: 'WORKING', experimentTitle: '實驗' }], totalElements: 1 })
-    workUseTarget.value = { recordIds: [7], recordTitle: '場景靈感' }
+    api.list.mockResolvedValue({ content: [{ id: 22, title: '已有作品', stage: 'WORKING', domainTitle: '實驗' }], totalElements: 1 })
+    workUseTarget.value = { issueIds: [7], issueTitle: '場景靈感' }
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     clients.push(client)
     const wrapper = mount(WorkUseFlow, {
@@ -68,7 +68,7 @@ describe('從探索紀錄用於作品', () => {
     await vi.waitFor(() => expect(api.sources).toHaveBeenCalledWith(22))
     expect(api.addSources).not.toHaveBeenCalled()
     await wrapper.findAll('button').find(button => button.text() === '加入作品')!.trigger('click')
-    await vi.waitFor(() => expect(api.addSources).toHaveBeenCalledWith(22, [{ kind: 'RECORD', recordId: 7 }], 0))
+    await vi.waitFor(() => expect(api.addSources).toHaveBeenCalledWith(22, [{ kind: 'ISSUE', issueId: 7 }], 0))
     await vi.waitFor(() => expect(navigation.push).toHaveBeenCalledWith('/works/22'))
   })
 })

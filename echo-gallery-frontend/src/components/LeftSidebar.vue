@@ -47,7 +47,7 @@ const menuItems = computed(() => workspace.value === 'collection' ? [
   { name: '回流狀態', path: '/overview/cards', icon: Menu },
 ] : [
   { name: '總覽', path: '/overview', icon: Menu },
-  { name: '實驗場', path: '/experiments/templates', icon: Aim },
+  { name: '思考場', path: '/thinking', icon: Aim },
   { name: '創作台', path: '/works', icon: MessageBox },
   { name: '展覽館', path: '/treasures', icon: Trophy },
 ])
@@ -57,7 +57,7 @@ const switchWorkspace = (value: string | number | boolean | undefined) => {
 
 const activeMenu = computed(() => {
   if (route.path.startsWith('/works/')) return '/works'
-  if (route.path.startsWith('/experiments')) return '/experiments/templates'
+  if (route.path.startsWith('/thinking') || route.path.startsWith('/experiments')) return '/thinking'
   return route.path
 })
 

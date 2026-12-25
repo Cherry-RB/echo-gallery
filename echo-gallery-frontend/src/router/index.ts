@@ -117,28 +117,12 @@ const routes: RouteRecordRaw[] = [
       meta: { layout: 'detail' },
       component: () => import('../views/treasure/TreasureDetail.vue')
     },
-    {
-      path: 'experiments',
-      name: 'ExperimentList',
-      component: () => import('../views/experiment/ExperimentList.vue')
-    },
-    {
-      path: 'experiments/tasks',
-      name: 'ExperimentTaskBoard',
-      component: () => import('../views/experiment/ExperimentTaskBoard.vue')
-    },
-    {
-      path: 'experiments/templates',
-      name: 'ExperimentTemplates',
-      component: () => import('../views/experiment/ExperimentTemplateList.vue')
-    },
-    {
-      path: 'experiments/:id',
-      name: 'ExperimentDetail',
-      meta: { layout: 'detail' },
-      component: () => import('../views/experiment/ExperimentDetail.vue'),
-      props: true
-    },
+    { path: 'thinking', name: 'ThinkingList', component: () => import('../views/thinking/ThinkingList.vue') },
+    { path: 'thinking/:id', name: 'ThinkingDetail', meta: { layout: 'detail' }, component: () => import('../views/thinking/ThinkingDetail.vue') },
+    { path: 'experiments', name: 'ExperimentList', redirect: '/thinking' },
+    { path: 'experiments/tasks', name: 'ExperimentTaskBoard', redirect: '/thinking' },
+    { path: 'experiments/templates', name: 'ExperimentTemplates', redirect: '/thinking' },
+    { path: 'experiments/:id', name: 'ExperimentDetail', redirect: to => ({ path: /^[1-9]\d*$/.test(String(to.query.researchQuestion ?? '')) ? '/thinking/' + String(to.query.researchQuestion) : '/thinking', query: { domain: String(to.params.id) } }) },
     {
       path: 'overview',
       name: 'Overview',

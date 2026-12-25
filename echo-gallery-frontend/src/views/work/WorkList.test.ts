@@ -8,7 +8,7 @@ import { workApi } from '../../utils/api/workApi'
 
 vi.mock('../../utils/api/workApi', () => ({ workApi: {
   list: vi.fn().mockResolvedValue({ content: [{ id: 1 }], totalElements: 21, totalPages: 2 }),
-  experiments: vi.fn().mockResolvedValue([{ id: 7, title: '????', archived: false }]),
+  domains: vi.fn().mockResolvedValue([{ id: 7, title: '????', archived: false }]),
 } }))
 
 describe('????????', () => {
@@ -25,13 +25,13 @@ describe('????????', () => {
       wrapper.findAllComponents(ElSelect)[0]!.vm.$emit('update:modelValue', ['7', 'none'])
       wrapper.findAllComponents(ElSelect)[1]!.vm.$emit('update:modelValue', ['WORKING'])
       await wrapper.vm.$nextTick()
-      expect(workApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ experimentIds: undefined, stages: undefined }))
+      expect(workApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ domainIds: undefined, stages: undefined }))
       await wrapper.get('form').trigger('submit')
-      await vi.waitFor(() => expect(router.currentRoute.value.query.experimentIds).toBe('7'))
+      await vi.waitFor(() => expect(router.currentRoute.value.query.domainIds).toBe('7'))
       expect(router.currentRoute.value.query.unassigned).toBe('true')
       expect(router.currentRoute.value.query.stages).toBe('WORKING')
       expect(router.currentRoute.value.query.page).toBeUndefined()
-      await vi.waitFor(() => expect(workApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ experimentIds: '7', unassigned: 'true', stages: 'WORKING', page: 0 })))
+      await vi.waitFor(() => expect(workApi.list).toHaveBeenLastCalledWith(expect.objectContaining({ domainIds: '7', unassigned: 'true', stages: 'WORKING', page: 0 })))
     } finally { wrapper.unmount(); client.clear() }
   })
 })

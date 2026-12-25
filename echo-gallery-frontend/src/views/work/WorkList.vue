@@ -17,23 +17,23 @@ type ArchiveScope = 'false' | 'true' | 'all'
 function filtersFromRoute() {
   return {
     keyword: String(route.query.keyword || ''),
-    experiments: [...values(route.query.experimentIds ?? route.query.experimentId), ...(route.query.unassigned === 'true' ? ['none'] : [])],
+    domains: [...values(route.query.domainIds ?? route.query.domainId), ...(route.query.unassigned === 'true' ? ['none'] : [])],
     stages: values(route.query.stages ?? route.query.stage),
     published: String(route.query.published || ''),
   }
 }
 const filters = reactive(filtersFromRoute())
 const scope = computed(() => (route.query.archived || 'false') as ArchiveScope)
-const appliedExperimentSelection = computed(() => [...values(route.query.experimentIds ?? route.query.experimentId), ...(route.query.unassigned === 'true' ? ['none'] : [])])
-const params = computed(() => ({ keyword: route.query.keyword || undefined, experimentIds: appliedExperimentSelection.value.filter(v => v !== 'none').join(',') || undefined,
+const appliedExperimentSelection = computed(() => [...values(route.query.domainIds ?? route.query.domainId), ...(route.query.unassigned === 'true' ? ['none'] : [])])
+const params = computed(() => ({ keyword: route.query.keyword || undefined, domainIds: appliedExperimentSelection.value.filter(v => v !== 'none').join(',') || undefined,
   unassigned: route.query.unassigned || undefined, stages: values(route.query.stages ?? route.query.stage).join(',') || undefined, published: route.query.published || undefined,
   archived: route.query.archived || 'false', page: Number(route.query.page || 1) - 1 }))
 const query = useQuery({ queryKey: ['works', 'list', params], queryFn: () => workApi.list(params.value) })
 watch(() => query.data.value, data => {
   if (data && !data.content.length && Number(route.query.page || 1) > 1) void router.replace({ query: { ...route.query, page: Math.max(1, data.totalPages) } })
 })
-const experiments = useQuery({ queryKey: ['work-experiments'], queryFn: workApi.experiments })
-const filtered = computed(() => ['keyword', 'experimentId', 'experimentIds', 'unassigned', 'stage', 'stages', 'published'].some(key => !!route.query[key]))
+const domains = useQuery({ queryKey: ['work-domains'], queryFn: workApi.domains })
+const filtered = computed(() => ['keyword', 'domainId', 'domainIds', 'unassigned', 'stage', 'stages', 'published'].some(key => !!route.query[key]))
 const hasPendingFilters = computed(() => JSON.stringify(filters) !== JSON.stringify(filtersFromRoute()))
 function selectScope(archived: ArchiveScope) {
   if (scope.value === archived) return
@@ -42,9 +42,9 @@ function selectScope(archived: ArchiveScope) {
 function applyFilters() {
   const next: LocationQueryRaw = {
     keyword: filters.keyword.trim() || undefined,
-    experimentId: undefined,
-    experimentIds: filters.experiments.filter(value => value !== 'none').join(',') || undefined,
-    unassigned: filters.experiments.includes('none') ? 'true' : undefined,
+    domainId: undefined,
+    domainIds: filters.domains.filter(value => value !== 'none').join(',') || undefined,
+    unassigned: filters.domains.includes('none') ? 'true' : undefined,
     stage: undefined,
     stages: filters.stages.join(',') || undefined,
     published: filters.published || undefined,
@@ -53,7 +53,7 @@ function applyFilters() {
   }
   void router.replace({ query: next })
 }
-function resetFilters() { Object.assign(filters, { keyword: '', experiments: [], stages: [], published: '' }); applyFilters() }
+function resetFilters() { Object.assign(filters, { keyword: '', domains: [], stages: [], published: '' }); applyFilters() }
 watch(() => route.fullPath, () => Object.assign(filters, filtersFromRoute()))
 </script>
 <template>
@@ -65,7 +65,7 @@ watch(() => route.fullPath, () => Object.assign(filters, filtersFromRoute()))
       <div class="work-filter-panel">
       <div class="work-filters app-toolbar__controls">
       <el-input v-model="filters.keyword" :prefix-icon="Search" clearable maxlength="255" placeholder="搜尋作品名稱" aria-label="搜尋作品名稱" />
-      <el-select v-model="filters.experiments" multiple clearable collapse-tags collapse-tags-tooltip placeholder="所有實驗" aria-label="篩選主要實驗，可多選"><el-option label="無主要實驗" value="none" /><el-option v-for="e in experiments.data.value" :key="e.id" :value="String(e.id)" :label="e.title + (e.archived ? '（已封存）' : '')" /></el-select>
+      <el-select v-model="filters.domains" multiple clearable collapse-tags collapse-tags-tooltip placeholder="所有領域" aria-label="篩選所屬領域，可多選"><el-option label="無所屬領域" value="none" /><el-option v-for="e in domains.data.value" :key="e.id" :value="String(e.id)" :label="e.title + (e.archived ? '（已封存）' : '')" /></el-select>
       <el-select v-model="filters.stages" multiple clearable collapse-tags collapse-tags-tooltip placeholder="所有階段" aria-label="篩選作品階段，可多選"><el-option v-for="(label, value) in workStages" :key="value" :label="label" :value="value" /></el-select>
       <el-select v-model="filters.published" placeholder="所有發表狀態" aria-label="篩選發表狀態"><el-option label="不限" value="" /><el-option label="未發表" value="false" /><el-option label="已發表" value="true" /></el-select>
       <el-button native-type="submit" type="primary">套用篩選</el-button>
@@ -82,7 +82,7 @@ watch(() => route.fullPath, () => Object.assign(filters, filtersFromRoute()))
     </template>
     <div v-if="(query.data.value?.totalElements ?? 0) > 20" class="app-list-pagination"><el-pagination :current-page="Number(route.query.page || 1)" :page-size="20" :total="query.data.value?.totalElements ?? 0" layout="total, prev, pager, next" @current-change="router.replace({ query: { ...route.query, page: $event } })" /></div>
     </div>
-    <WorkFormDialog v-if="creating" v-model="creating" :experiment-id="appliedExperimentSelection.length === 1 && appliedExperimentSelection[0] !== 'none' ? Number(appliedExperimentSelection[0]) : undefined" @saved="router.push(`/works/${$event.work.id}`)" />
+    <WorkFormDialog v-if="creating" v-model="creating" :domain-id="appliedExperimentSelection.length === 1 && appliedExperimentSelection[0] !== 'none' ? Number(appliedExperimentSelection[0]) : undefined" @saved="router.push(`/works/${$event.work.id}`)" />
   </main>
 </template>
 <style scoped>

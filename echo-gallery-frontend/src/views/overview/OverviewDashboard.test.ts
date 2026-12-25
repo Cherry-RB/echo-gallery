@@ -24,8 +24,8 @@ const challenge = (overrides: Partial<TreasureTrial> = {}): TreasureTrial => ({
 })
 function render(items: TreasureSummary[], count = items.length, workCount = 0, overrides: Partial<OverviewResponse['current']> = {}) {
   state.current.mockResolvedValue({ todayReturnPoolCount: 0, recurringCardCount: 0, pausedCardCount: 0,
-    needsProcessingCardCount: 0, activeExperimentCount: 0, treasureCount: count, workCount,
-    experimentTries: [], treasureActions: items, attentionSignals: [], ...overrides,
+    needsProcessingCardCount: 0, activeIssueCount: 0, treasureCount: count, workCount,
+    thinkingIssues: [], treasureActions: items, attentionSignals: [], ...overrides,
   })
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
   clients.push(client)
@@ -59,22 +59,24 @@ describe('總覽成果行動入口', () => {
     expect(state.push).toHaveBeenCalledWith('/treasures')
   })
 
-  it('作品排在全部實驗摘要後方，並以最新探索紀錄摘要導向實驗詳情', async () => {
-    const experimentTries = Array.from({ length: 9 }, (_, index) => ({
-      experimentId: index + 1, experimentTitle: `探索 ${index + 1}`, summary: '繼續觀察', explorationRecordCount: 2,
+  it('作品排在全部實驗摘要後方，並以最新思考紀錄摘要導向實驗詳情', async () => {
+    const thinkingIssues = Array.from({ length: 9 }, (_, index) => ({
+      id: index + 1, title: '議題 ' + (index + 1), description: '', currentFocus: '', nextStep: '', conclusion: '', status: 'THINKING' as const, domain: null,
+      latestPreview: '繼續觀察', latestCreatedAt: null, latestEditedAt: null, hasHistory: false, recordCount: 2,
+      infoVersion: 0, contentVersion: 0, counterVersion: 0, materialsVersion: 0, rowVersion: 0, createdAt: '', updatedAt: '',
     }))
-    const wrapper = render([], 0, 1, { activeExperimentCount: 12, experimentTries })
+    const wrapper = render([], 0, 1, { activeIssueCount: 12, thinkingIssues })
     await flushPromises()
     const panel = wrapper.get('.experiment-tries-panel')
     const works = wrapper.get('work-resume-stub')
     expect(panel.element.compareDocumentPosition(works.element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(works.attributes('hideempty')).toBeDefined()
     expect(wrapper.findAll('.experiment-try-item')).toHaveLength(9)
-    expect(panel.get('[aria-label="尚未落幕的探索數量：12"]').text()).toBe('12')
+    expect(panel.get('[aria-label="可接續的議題數量：12"]').text()).toBe('12')
     expect(panel.get('.experiment-try-title-row').find('.experiment-try-record-action').exists()).toBe(true)
     expect(panel.text()).toContain('繼續觀察')
     await wrapper.get('.experiment-try-title').trigger('click')
-    expect(state.push).toHaveBeenCalledWith({ name: 'ExperimentDetail', params: { id: 1 } })
+    expect(state.push).toHaveBeenCalledWith('/thinking/1')
   })
 
   it('探索總覽僅呈現探索創作統計，不顯示收藏提醒', async () => {

@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import com.echogallery.common.PageResponse;
-import com.echogallery.experiment.Experiment;
-import com.echogallery.experiment.ExperimentRepository;
 import com.echogallery.user.UserLockService;
 import com.echogallery.util.SecurityUtil;
 import lombok.RequiredArgsConstructor;
@@ -25,7 +23,6 @@ public class TreasureService {
     private final TreasureYieldRepository yields;
     private final TreasureRelationRepository relations;
     private final TreasureMaterialRepository materials;
-    private final ExperimentRepository experiments;
     private final UserLockService userLocks;
     private final Clock clock;
 
@@ -89,7 +86,6 @@ public class TreasureService {
         if (request.expectedSourcesVersion() == null || request.expectedSourcesVersion() != treasure.getSourcesVersion())
             conflict("創作脈絡已有更新，請保留草稿並重新載入");
         treasure.setSourcesVersion(treasure.getSourcesVersion() + 1);
-        treasure.setSourceExperiment(experiment(request.sourceExperimentId()));
         replaceMaterials(treasure, request.materials());
         replaceSources(treasure, request.sourceTreasureIds());
         treasure.setUpdatedAt(now());
@@ -300,7 +296,6 @@ public class TreasureService {
 
     private void content(Treasure t, TreasureRequests.Content r) {
         basic(t, new TreasureRequests.Basic(r.title(), r.description(), r.artifactUrl(), r.coverImageUrl(), r.acquiredOn()));
-        t.setSourceExperiment(experiment(r.sourceExperimentId()));
     }
 
     private void basic(Treasure t, TreasureRequests.Basic r) {
@@ -359,19 +354,12 @@ public class TreasureService {
         return t;
     }
     private TreasureTrial trialOwned(Long id, Long trialId) { return trials.findByIdAndTreasureId(trialId, id).orElseThrow(TreasureService::notFound); }
-    private Experiment experiment(Long id) {
-        if (id == null) return null;
-        Experiment e = experiments.findById(id).orElseThrow(TreasureService::notFound);
-        if (!e.getUser().getId().equals(owner())) throw notFound();
-        return e;
-    }
     private TreasureResponses.Detail detail(Treasure t) {
         var selected = selectChallenge(t, trials.findByTreasureIdOrderByTargetRank(t.getId()));
         return new TreasureResponses.Detail(t.getId(), t.getTitle(), t.getDescription(), t.getArtifactUrl(), t.getCoverImageUrl(),
                 t.getRank(), t.getRank().next(), t.getAcquiredOn(), t.isArchived(),
                 materials.findByTreasureIdOrderById(t.getId()).stream()
                         .map(material -> new TreasureRequests.Material(material.getId(), material.getUrl(), material.getLabel(), material.getNote())).toList(), t.getSourcesVersion(),
-                t.getSourceExperiment() == null ? null : new TreasureResponses.Reference(t.getSourceExperiment().getId(), t.getSourceExperiment().getTitle()),
                 relations.findByTargetIdOrderById(t.getId()).stream().map(r -> reference(r.getSource())).toList(),
                 selected == null ? null : trial(selected), trials.countByTreasureId(t.getId()), yields.countByTreasureId(t.getId()),
                 t.getCreatedAt(), t.getUpdatedAt());

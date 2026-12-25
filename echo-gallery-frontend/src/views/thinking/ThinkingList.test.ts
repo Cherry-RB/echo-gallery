@@ -1,0 +1,142 @@
+import { mount, flushPromises } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import ThinkingList from './ThinkingList.vue'
+import ExpandableText from '../../components/ExpandableText.vue'
+import type { ThinkingDomain, ThinkingPage } from '../../types/thinking'
+import { invalidateAuthSession } from '../../utils/authSession'
+
+const api = vi.hoisted(() => ({ list: vi.fn(), domains: vi.fn(), delete: vi.fn(), confirm: vi.fn(), info: vi.fn(), error: vi.fn() }))
+vi.mock('../../utils/api/thinkingApi', () => ({ thinkingApi: api }))
+vi.mock('element-plus', async original => ({ ...await original<typeof import('element-plus')>(),
+  ElMessageBox: { confirm: api.confirm }, ElMessage: { error: api.error } }))
+const wrappers: ReturnType<typeof mount>[] = [], clients: QueryClient[] = []
+afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); clients.splice(0).forEach(c => c.clear()); vi.resetAllMocks() })
+
+async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = []) {
+  api.domains.mockResolvedValue(domains); api.confirm.mockResolvedValue(true)
+  api.list.mockResolvedValue({ content: [{ id: 7, title: '原議題', rowVersion: 1, infoVersion: 1 }],
+    page: 0, size: 20, totalElements: 1, totalPages: 1 })
+  const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/thinking', component: { template: '<div />' } }] })
+  await router.push(path)
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } }); clients.push(client)
+  const wrapper = mount(ThinkingList, { global: {
+    plugins: [router, [VueQueryPlugin, { queryClient: client }]], stubs: {
+      PageHeader: { template: '<header><slot name="actions" /></header>' },
+      ThinkingIssueCard: { props: ['issue'], emits: ['delete', 'status'],
+        template: '<article><button @click="$emit(\'delete\', issue)">刪除</button><button @click="$emit(\'status\', issue, \'TRYING\')">改狀態</button></article>' },
+      ThinkingDomainManager: true, ThinkingEditDialog: true, ThinkingRecordDialog: true, AppEmptyState: true,
+      'el-button': { template: '<button><slot /></button>' }, 'el-input': true, 'el-select': true,
+      'el-option': true, 'el-skeleton': true, 'el-result': true, 'el-pagination': true,
+      'el-tooltip': { template: '<span><slot /></span>' }, 'el-icon': true,
+    },
+  } }); wrappers.push(wrapper)
+  await vi.waitFor(() => expect(wrapper.find('article').exists()).toBe(true))
+  return { wrapper, router, client }
+}
+
+describe('列表寫入的登入與篩選邊界', () => {
+  it('領域預設展開，個別長文保留五行預覽，返回後記住收合狀態', async () => {
+    const domain = { id: 7, name: '花花', description: '先觀察開花時間\n記下每週變化', desiredChange: '讓花盆持續開花'.repeat(40),
+      themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '' }
+    const { wrapper, router } = await renderForWrite('/thinking?sort=created', [domain])
+    expect(wrapper.find('.thinking-direction').exists()).toBe(false)
+    const entry = wrapper.get('nav a[href*="domain=7"]')
+    await entry.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.thinking-direction').exists()).toBe(true))
+    expect(entry.attributes('aria-current')).toBe('page')
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ domainId: 7, sort: 'created', page: 0 }))
+    const panel = wrapper.get('.thinking-direction')
+    expect(panel.text()).toContain('領域脈絡')
+    expect(panel.text()).toContain('期待的改變')
+    expect(wrapper.findAllComponents(ExpandableText).map(text => text.props())).toEqual([
+      expect.objectContaining({ content: domain.description, lines: 5 }),
+      expect.objectContaining({ content: domain.desiredChange, lines: 5 }),
+    ])
+    const toggle = panel.get('.thinking-direction-actions button[aria-expanded]')
+    const outcome = panel.get<HTMLElement>('#domain-outcome-7')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    expect(outcome.element.style.display).not.toBe('none')
+    await toggle.trigger('click')
+    expect(toggle.attributes('aria-expanded')).toBe('false')
+    expect(outcome.element.style.display).toBe('none')
+    expect(panel.get('.thinking-direction-outcome h2').text()).toBe('期待的改變')
+    expect(panel.findAll('button').some(button => button.text() === '編輯領域')).toBe(true)
+    router.back()
+    await vi.waitFor(() => expect(wrapper.find('.thinking-direction').exists()).toBe(false))
+    await entry.trigger('click')
+    await vi.waitFor(() => expect(wrapper.get('.thinking-direction-actions button[aria-expanded]').attributes('aria-expanded')).toBe('false'))
+    await wrapper.get('.thinking-direction-actions button[aria-expanded]').trigger('click')
+    expect(wrapper.get<HTMLElement>('#domain-outcome-7').element.style.display).not.toBe('none')
+  })
+
+  it('清除搜尋與狀態時保留領域與排序', async () => {
+    const { wrapper, router } = await renderForWrite('/thinking?q=生活&domain=7&status=THINKING&sort=created')
+    await wrapper.findAll('button').find(button => button.text() === '清除篩選')!.trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.query).toEqual({ domain: '7', sort: 'created' })
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ keyword: '', domainId: 7, status: 'ALL', sort: 'created', page: 0 }))
+  })
+
+  it.each(['confirmation', 'request'] as const)('刪除的 %s 階段 session 改變，不繼續寫入或刷新', async stage => {
+    const { wrapper, client } = await renderForWrite()
+    let confirm!: (value: boolean) => void, complete!: () => void
+    api.confirm.mockReturnValueOnce(new Promise(done => { confirm = done }))
+    api.delete.mockReturnValueOnce(new Promise<void>(done => { complete = done }))
+    const invalidate = vi.spyOn(client, 'invalidateQueries')
+    await wrapper.findAll('article button')[0]!.trigger('click')
+    if (stage === 'request') {
+      confirm(true); await vi.waitFor(() => expect(api.delete).toHaveBeenCalledWith(7, 1))
+    }
+    invalidateAuthSession()
+    confirm(true)
+    if (stage === 'request') complete()
+    await flushPromises()
+    expect(api.delete).toHaveBeenCalledTimes(stage === 'request' ? 1 : 0)
+    expect(invalidate).not.toHaveBeenCalled()
+  })
+
+  it('狀態修改失敗晚於篩選變更，不在新列表顯示舊操作錯誤', async () => {
+    let reject!: (reason: Error) => void
+    api.info.mockReturnValueOnce(new Promise((_, fail) => { reject = fail }))
+    const { wrapper, router } = await renderForWrite()
+    await wrapper.findAll('article button')[1]!.trigger('click')
+    await router.replace('/thinking?status=PAUSED'); await flushPromises()
+    reject(new Error('舊狀態請求失敗')); await flushPromises()
+    expect(api.error).not.toHaveBeenCalled()
+  })
+})
+
+describe('議題列表有效頁碼', () => {
+  it('刪除第二頁唯一項目後，回到第一頁並保留篩選與排序', async () => {
+    let removed = false
+    api.domains.mockResolvedValue([])
+    api.confirm.mockResolvedValue(true)
+    api.delete.mockImplementation(async () => { removed = true })
+    api.list.mockImplementation(async ({ page }) => removed
+      ? { content: page ? [] : [{ id: 1, title: '仍在第一頁的議題' }], totalElements: 20, totalPages: 1, page, size: 20 }
+      : { content: [{ id: 21, title: '第二頁唯一的議題', rowVersion: 0 }], totalElements: 21, totalPages: 2, page, size: 20 })
+    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/thinking', component: { template: '<div />' } }] })
+    await router.push('/thinking?page=1&q=方向&status=THINKING&sort=created')
+    const cache = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } }); clients.push(cache)
+    const wrapper = mount(ThinkingList, { global: {
+      plugins: [router, [VueQueryPlugin, { queryClient: cache }]], stubs: {
+        PageHeader: { template: '<header><slot name="actions" /></header>' },
+        ThinkingIssueCard: { props: ['issue'], emits: ['delete'], template: '<article>{{ issue.title }}<button @click="$emit(\'delete\', issue)">刪除</button></article>' },
+        ThinkingDomainManager: true, ThinkingEditDialog: true, ThinkingRecordDialog: true,
+        AppEmptyState: { template: '<section class="empty"><slot /></section>' },
+        'el-button': { template: '<button><slot /></button>' }, 'el-input': true, 'el-select': true, 'el-option': true,
+        'el-skeleton': true, 'el-result': true, 'el-pagination': true,
+      },
+    } }); wrappers.push(wrapper)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('第二頁唯一的議題'))
+    await wrapper.get('article button').trigger('click'); await flushPromises()
+    await vi.waitFor(() => expect(router.currentRoute.value.query.page).toBeUndefined())
+    expect(router.currentRoute.value.query).toMatchObject({ q: '方向', status: 'THINKING', sort: 'created' })
+    await vi.waitFor(() => expect(wrapper.text()).toContain('仍在第一頁的議題'))
+    expect(wrapper.find('.empty').exists()).toBe(false)
+    expect(cache.getQueryData<ThinkingPage>(['thinking', 'issues', { keyword: '方向', domainId: undefined,
+      unclassified: false, status: 'THINKING', sort: 'created', page: 0, size: 20 }])?.totalElements).toBe(20)
+  })
+})

@@ -36,7 +36,7 @@ async function command(value: string) {
     <p v-if="work.description" class="work-description">{{ work.description }}</p>
     <div v-if="work.nextStep" class="work-next"><span>下次接著做</span><p>{{ work.nextStep }}</p></div>
     <footer class="work-card-footer">
-      <div class="work-meta"><p>{{ work.experimentTitle || '無主要實驗' }}</p><p>最近編輯 {{ formatDate(work.editedAt) }}</p></div>
+      <div class="work-meta"><p>{{ work.domainTitle || '無所屬領域' }}</p><p>最近編輯 {{ formatDate(work.editedAt) }}</p></div>
     </footer>
     <p v-if="error" class="work-error" role="alert">{{ error }}</p>
     <WorkFormDialog v-if="editing" v-model="editing" :work="current" />

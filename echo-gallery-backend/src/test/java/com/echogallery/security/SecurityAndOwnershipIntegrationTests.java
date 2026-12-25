@@ -22,6 +22,8 @@ import javax.crypto.SecretKey;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -31,7 +33,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
 import com.echogallery.card.CardRepository;
-import com.echogallery.experiment.ExperimentRepository;
 import com.echogallery.support.IntegrationTestBase;
 import com.echogallery.tag.TagRepository;
 import com.echogallery.user.UserRepository;
@@ -59,8 +60,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
     @Autowired
     private UserRepository userRepository;
 
-    @Autowired
-    private ExperimentRepository experimentRepository;
 
     @Value("${jwt.secret}")
     private String jwtSecret;
@@ -69,8 +68,6 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
     void cleanDatabase() {
         cardRepository.deleteAll();
         tagRepository.deleteAll();
-        experimentRepository.deleteAll();
-        userRepository.deleteAll();
     }
 
     @Test
@@ -90,6 +87,25 @@ class SecurityAndOwnershipIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(options("/api/auth/login")
                 .header(HttpHeaders.ORIGIN, "https://not-allowed.example.com")
                 .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "POST"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/thinking/issues/7/info", "/api/thinking/domains/7"})
+    void thinkingPatchPreflightAllowsConfiguredFrontendAndRejectsOtherOrigins(String path) throws Exception {
+        mockMvc.perform(options(path)
+                .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization, Content-Type"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS, org.hamcrest.Matchers.containsString("PATCH")))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS, org.hamcrest.Matchers.containsString("Authorization")));
+
+        mockMvc.perform(options(path)
+                .header(HttpHeaders.ORIGIN, "https://not-allowed.example.com")
+                .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "PATCH"))
                 .andExpect(status().isForbidden())
                 .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
     }

@@ -77,7 +77,7 @@ const isSubmitting = computed(() => isCreatePending.value || isCustomCreatePendi
 const canPlaceCreatedCard = computed(() => !props.createCard)
 const dialogWidth = computed(() => props.layout === 'split'
   ? 'min(960px, calc(100vw - 32px))'
-  : 'min(720px, calc(100vw - 32px))')
+  : 'min(680px, calc(100vw - 32px))')
 
 const optionalFields: Array<{ key: OptionalField; label: string }> = [
   { key: 'content', label: cardTextFieldCopy.content.label },

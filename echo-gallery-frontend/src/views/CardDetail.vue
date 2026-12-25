@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import TagSelection from '../components/ui/TagSelection.vue'
 import SidePanel from '../components/ui/SidePanel.vue'
+import DetailBackToTop from '../components/ui/DetailBackToTop.vue'
 defineOptions({ name: 'CardDetail' })
 
 import { ArrowLeft, Calendar, Clock, CollectionTag, Edit, Link, MoreFilled, Plus, Star, StarFilled } from '@element-plus/icons-vue'
@@ -624,7 +625,7 @@ const {
         :draft="cardData"
         :model-value="isEditMode"
         :title="editDialogTitle"
-        width="min(820px, calc(100vw - 32px))"
+        :width="editSection === 'all' || editSection === 'content' ? 'min(820px, calc(100vw - 32px))' : 'min(620px, calc(100vw - 32px))'"
         class="card-edit-dialog"
         append-to-body
         destroy-on-close
@@ -1022,7 +1023,7 @@ const {
     </el-form>
 
     </template>
-
+    <DetailBackToTop v-if="!isCreateMode && fetchedCard" />
   </div>
 </template>
 

@@ -23,7 +23,6 @@ export interface TreasureDetail extends TreasureSummary {
   nextRank: TreasureRank | null
   materials: MaterialItem[]
   sourcesVersion: number
-  sourceExperiment: TreasureReference | null
   sourceTreasures: TreasureReference[]
   activeTrial: TreasureTrial | null
   trialCount: number
@@ -36,11 +35,10 @@ export interface TreasureContent {
   coverImageUrl: string
   acquiredOn: string
   materials: MaterialItem[]
-  sourceExperimentId: number | null
-  sourceTreasureIds: number[]
+    sourceTreasureIds: number[]
 }
 export interface TreasureBasicContent { title: string; description: string; artifactUrl: string; coverImageUrl: string; acquiredOn: string }
-export interface TreasureSources { materials: MaterialItem[]; sourceExperimentId: number | null; sourceTreasureIds: number[]; expectedSourcesVersion: number }
+export interface TreasureSources { materials: MaterialItem[]; sourceTreasureIds: number[]; expectedSourcesVersion: number }
 export interface TreasureTrial {
   id: number
   targetRank: TreasureRank | null

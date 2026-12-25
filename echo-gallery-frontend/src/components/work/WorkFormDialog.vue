@@ -6,18 +6,18 @@ import WorkInfoFields, { WORK_FORM_WIDTH } from './WorkInfoFields.vue'
 import { useWorkDialogGuard } from '../../composables/useWorkDialogGuard'
 import { workApi } from '../../utils/api/workApi'
 import type { WorkDetail, WorkInfo } from '../../types/work'
-const props = defineProps<{ modelValue: boolean; work?: WorkDetail; experimentId?: number; source?: { kind: 'RECORD'; recordId: number } }>()
+const props = defineProps<{ modelValue: boolean; work?: WorkDetail; domainId?: number; source?: { kind: 'ISSUE'; issueId: number } }>()
 const emit = defineEmits<{ 'update:modelValue': [boolean]; saved: [WorkDetail] }>()
-const form = reactive<WorkInfo>({ title: '', description: '', experimentId: null, editorMode: 'INTERNAL', externalUrl: '' })
+const form = reactive<WorkInfo>({ title: '', description: '', domainId: null, editorMode: 'INTERNAL', externalUrl: '' })
 const saving = ref(false), error = ref('')
 const shell = ref<InstanceType<typeof AppDialog>>()
 useWorkDialogGuard(shell, () => props.modelValue)
 const client = useQueryClient()
-const experiments = useQuery({ queryKey: ['work-experiments'], queryFn: workApi.experiments })
+const domains = useQuery({ queryKey: ['work-domains'], queryFn: workApi.domains })
 watch(() => props.modelValue, visible => {
   if (!visible) return
   const w = props.work
-  Object.assign(form, w ? { title: w.work.title, description: w.work.description, experimentId: w.work.experimentId, editorMode: w.work.editorMode, externalUrl: w.externalUrl } : { title: '', description: '', experimentId: props.experimentId ?? null, editorMode: 'INTERNAL', externalUrl: '' }); error.value = ''
+  Object.assign(form, w ? { title: w.work.title, description: w.work.description, domainId: w.work.domainId, editorMode: w.work.editorMode, externalUrl: w.externalUrl } : { title: '', description: '', domainId: props.domainId ?? null, editorMode: 'INTERNAL', externalUrl: '' }); error.value = ''
 }, { immediate: true })
 async function save() {
   if (saving.value) return
@@ -37,7 +37,7 @@ async function save() {
 <template>
   <AppDialog ref="shell" :model-value="modelValue" :title="work ? '編輯作品資訊' : '建立作品'" pattern="form" :width="WORK_FORM_WIDTH" :draft="form" :busy="saving" scroll-body @update:model-value="emit('update:modelValue', $event)">
     <el-form label-position="top" :disabled="saving" @submit.prevent="save">
-      <WorkInfoFields :model-value="form" :experiments="experiments.data.value" :original-mode="work?.work.editorMode" />
+      <WorkInfoFields :model-value="form" :domains="domains.data.value" :original-mode="work?.work.editorMode" />
       <el-alert v-if="source" title="原始素材會加入參考來源，不會搬移或貼入正文。" :closable="false" />
       <el-alert v-if="error" :title="error" type="error" :closable="false" role="alert" />
     </el-form>

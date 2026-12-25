@@ -36,10 +36,10 @@ public class DemoSessionService {
     private final Clock clock;
     private final DemoCatalog demoCatalog;
     private final com.echogallery.treasure.TreasureLifecycle treasureLifecycle;
-    private final com.echogallery.experiment.ExperimentRepository experimentRepository;
+    private final com.echogallery.thinking.ThinkingService thinkingService;
+    private final com.echogallery.thinking.ThinkingDemoSeeder thinkingDemoSeeder;
     private final com.echogallery.work.CreativeWorkRepository workRepository;
     private final com.echogallery.cardtheme.CardThemeBoardService cardThemeBoardService;
-    private final com.echogallery.experiment.NourishmentFeelingService nourishmentFeelingService;
 
     @Transactional
     public AuthDto.AuthResponse create(String libraryKey) {
@@ -93,6 +93,7 @@ public class DemoSessionService {
         work.setNextStep("例如：寫下傘的主人為什麼回到店裡。");
         work.setCreatedAt(now); work.setEditedAt(now); work.setStageChangedAt(now);
         workRepository.save(work);
+        thinkingDemoSeeder.seed(user, work);
         DemoCatalog.Library catalog = demoCatalog.library(library);
         Map<String, Tag> tags = new HashMap<>();
         for (DemoCatalog.Entry entry : catalog.cards()) {
@@ -122,11 +123,9 @@ public class DemoSessionService {
     }
 
     private void clearUserData(User user) {
-        // 先移除成果及來源引用，再清理實驗、卡片與 session owner。
+        // 先移除成果及來源引用，再清理議題、領域、卡片與 session owner。
         treasureLifecycle.clearOwner(user.getId());
-        experimentRepository.deleteAll(experimentRepository.findAllByUserId(user.getId()));
-        experimentRepository.flush();
-        nourishmentFeelingService.clearOwner(user.getId());
+        thinkingService.clearOwner(user.getId());
         cardThemeBoardService.clearOwner(user.getId());
         cardRepository.deleteAll(cardRepository.findAllByUserId(user.getId()));
         cardRepository.flush();

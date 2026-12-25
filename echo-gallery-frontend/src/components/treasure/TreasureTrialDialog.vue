@@ -118,7 +118,7 @@ const title = computed(() => mode.value === 'help' ? '成果的四階成長' : m
 </script>
 
 <template>
-  <AppDialog :model-value="modelValue" :title="title" width="min(680px, calc(100vw - 32px))" scroll-body :busy="saving" :before-close="done => leave(true, done)" :close-on-click-modal="mode === 'help' || mode === 'route'" @update:model-value="emit('update:modelValue', $event)">
+  <AppDialog :model-value="modelValue" :title="title" :width="mode === 'help' ? 'min(560px, calc(100vw - 32px))' : 'min(680px, calc(100vw - 32px))'" scroll-body :busy="saving" :before-close="done => leave(true, done)" :close-on-click-modal="mode === 'help' || mode === 'route'" @update:model-value="emit('update:modelValue', $event)">
     <div ref="content" class="challenge-content" tabindex="-1">
       <p v-if="query.isLoading.value">正在讀取試煉…</p>
       <el-button v-else-if="query.isError.value" @click="query.refetch()">讀取失敗，重試</el-button>

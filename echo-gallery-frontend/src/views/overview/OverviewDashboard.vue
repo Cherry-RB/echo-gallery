@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ThinkingRecordDialog from '../../components/thinking/ThinkingRecordDialog.vue'
 import WorkResume from '../../components/work/WorkResume.vue'
 import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
@@ -16,28 +17,23 @@ import { ranks, challengeState, nextRankOf, yieldHistoryDescription } from '../.
 import type { TreasureSummary } from '../../types/treasure'
 import { formatDate } from '../../utils/formatDate'
 import { overviewApi } from '../../utils/api/overviewApi'
-import type { ExperimentTemplateDto } from '../../types/experiment'
-import { experimentApi } from '../../utils/api/experimentApi'
-import ExperimentTemplateQuickRecord from '../../components/experiment/ExperimentTemplateQuickRecord.vue'
 
+const recordingIssueId = ref<number>()
 const router = useRouter()
 const selectedTreasure = ref<TreasureSummary | null>(null)
 const treasureTrialVisible = ref(false)
 const treasureYieldVisible = ref(false)
 const treasureHistoryVisible = ref(false)
-const recordingTemplate = ref<ExperimentTemplateDto | null>(null)
-const templateEditorVisible = ref(false)
-const pinnedTemplates = useQuery({ queryKey: ['experiment-templates', 'overview'], queryFn: () => experimentApi.getTemplates({ size: 3 }) })
 const { data: overview, isLoading, isError, refetch } = useQuery({
   queryKey: ['overview', 'current'],
   queryFn: overviewApi.getCurrentOverview,
 })
 
 const current = computed(() => overview.value ?? {
-  activeExperimentCount: 0,
+  activeIssueCount: 0,
   treasureCount: 0,
   workCount: 0,
-  experimentTries: [],
+  thinkingIssues: [],
   treasureActions: [],
 })
 const treasureActions = computed(() => current.value.treasureActions)
@@ -46,12 +42,12 @@ const isCurrentTrial = (item: TreasureSummary) => !!item.activeTrial
     && ['PLANNED', 'ATTEMPTED', 'NOT_PASSED'].includes(item.activeTrial.status)
 
 const currentItems = computed(() => [
-  { key: 'experiments', label: '活躍實驗場', value: current.value.activeExperimentCount, unit: '個' },
+  { key: 'experiments', label: '可接續議題', value: current.value.activeIssueCount, unit: '個' },
   { key: 'works', label: '未封存作品', value: current.value.workCount, unit: '件' },
   { key: 'treasures', label: '館藏展品', value: current.value.treasureCount, unit: '件' },
 ])
 
-const openExperiment = (experimentId: number) => router.push({ name: 'ExperimentDetail', params: { id: experimentId } })
+const openExperiment = (experimentId: number) => router.push('/thinking/' + experimentId)
 const openTreasureTrial = (treasure: TreasureSummary) => {
   selectedTreasure.value = treasure
   treasureTrialVisible.value = true
@@ -65,7 +61,7 @@ const openTreasureHistory = (treasure: TreasureSummary) => {
   treasureHistoryVisible.value = true
 }
 const openCurrentItem = (key: string) => {
-  if (key === 'experiments') router.push('/experiments')
+  if (key === 'experiments') router.push('/thinking')
   else if (key === 'works') router.push('/works')
   else if (key === 'treasures') router.push('/treasures')
 
@@ -81,42 +77,31 @@ const openCurrentItem = (key: string) => {
     <div class="overview-workspace app-workspace app-workspace--edge-to-edge">
       <div class="overview-stack app-stack">
 
-    <div v-if="pinnedTemplates.isError.value" class="overview-state">
-      無法載入釘選的試法模板。<el-button link type="primary" @click="pinnedTemplates.refetch()">重新載入</el-button>
-    </div>
-    <section v-if="pinnedTemplates.data.value?.content.some(item => item.pinned)" class="experiment-tries-panel" aria-label="釘選的試法模板">
-      <SectionHeader title="正在嘗試"><template #actions><router-link class="overview-all-link" to="/experiments/templates">查看試法模板</router-link></template></SectionHeader>
-      <div class="experiment-try-list"><article v-for="item in pinnedTemplates.data.value.content.filter(item => item.pinned)" :key="item.id" class="experiment-try-item">
-        <div class="experiment-try-title-row"><span>{{ item.experimentTitle }}</span><span class="experiment-try-record-action"><el-button class="app-card-record-action" link type="primary" size="small" @click="recordingTemplate = item; templateEditorVisible = true">＋紀錄</el-button><el-button link type="primary" @click="router.push({ path: `/experiments/${item.experimentId}`, query: { template: String(item.id) }, hash: '#exploration-records' })">試法紀錄 {{ item.recordCount }}</el-button></span></div>
-        <p class="experiment-try-summary">{{ item.method }}</p>
-      </article></div>
-    </section>
-    <ExperimentTemplateQuickRecord v-model="templateEditorVisible" :template="recordingTemplate" />
     <div v-if="isLoading" class="overview-state">正在整理觀測資料…</div>
     <el-result v-else-if="isError" icon="error" title="暫時無法取得觀測資料" sub-title="請稍後再試。">
       <template #extra><el-button type="primary" @click="refetch()">重新載入</el-button></template>
     </el-result>
 
-      <section v-else-if="overview && current.experimentTries.length" class="experiment-tries-panel" aria-labelledby="overview-experiment-tries-title">
-        <SectionHeader id="overview-experiment-tries-title" eyebrow="實驗場" title="尚未落幕的探索" :count="current.activeExperimentCount">
-          <template #actions><router-link class="overview-all-link" to="/experiments">查看全部</router-link></template>
+      <section v-else-if="overview && current.thinkingIssues.length" class="experiment-tries-panel" aria-labelledby="overview-experiment-tries-title">
+        <SectionHeader id="overview-experiment-tries-title" eyebrow="思考場" title="可接續的議題" :count="current.activeIssueCount">
+          <template #actions><router-link class="overview-all-link" to="/thinking">查看全部</router-link></template>
         </SectionHeader>
         <div class="experiment-try-list">
           <article
-            v-for="experimentTry in current.experimentTries"
-            :key="experimentTry.experimentId"
+            v-for="experimentTry in current.thinkingIssues"
+            :key="experimentTry.id"
             class="experiment-try-item"
           >
-            <div class="experiment-try-title-row"><button type="button" class="experiment-try-title" @click="openExperiment(experimentTry.experimentId)">
-              <el-tooltip :content="experimentTry.experimentTitle" :show-after="400" placement="top" popper-class="content-tooltip">
-                <span>{{ experimentTry.experimentTitle }}</span>
+            <div class="experiment-try-title-row"><button type="button" class="experiment-try-title" @click="openExperiment(experimentTry.id)">
+              <el-tooltip :content="experimentTry.title" :show-after="400" placement="top" popper-class="content-tooltip">
+                <span>{{ experimentTry.title }}</span>
               </el-tooltip>
             </button>
-              <span class="experiment-try-record-action">{{ experimentTry.explorationRecordCount }} 筆紀錄</span>
+              <div class="experiment-try-record-action"><el-button class="app-card-record-action" link type="primary" size="small" @click="recordingIssueId = experimentTry.id">＋紀錄</el-button><span v-if="experimentTry.recordCount > 0">紀錄 {{ experimentTry.recordCount }} 次</span></div>
             </div>
-            <button type="button" class="experiment-try-summary" @click="openExperiment(experimentTry.experimentId)">
-              <el-tooltip v-if="experimentTry.summary" :content="experimentTry.summary" :show-after="400" placement="top" popper-class="content-tooltip">
-                <strong>{{ experimentTry.summary }}</strong>
+            <button type="button" class="experiment-try-summary" @click="openExperiment(experimentTry.id)">
+              <el-tooltip v-if="(experimentTry.nextStep || experimentTry.latestPreview || experimentTry.currentFocus)" :content="(experimentTry.nextStep || experimentTry.latestPreview || experimentTry.currentFocus)" :show-after="400" placement="top" popper-class="content-tooltip">
+                <strong>{{ (experimentTry.nextStep || experimentTry.latestPreview || experimentTry.currentFocus) }}</strong>
               </el-tooltip>
               <span v-else class="experiment-try-empty">還沒設定下一步。不妨先翻翻收集的材料。</span>
             </button>
@@ -190,6 +175,7 @@ const openCurrentItem = (key: string) => {
     </div>
 
     <TreasureTrialDialog v-if="treasureTrialVisible && selectedTreasure" v-model="treasureTrialVisible" :treasure-id="selectedTreasure.id" :current-rank="selectedTreasure.rank" :next-rank="nextRankOf(selectedTreasure.rank)" :initial-rank="nextRankOf(selectedTreasure.rank) ?? undefined" initial-mode="route" @saved="treasureTrialVisible = false" />
+    <ThinkingRecordDialog v-if="recordingIssueId" :model-value="true" :issue-id="recordingIssueId" @update:model-value="value => { if (!value) recordingIssueId = undefined }" />
     <TreasureYieldDialog v-if="treasureYieldVisible && selectedTreasure" v-model="treasureYieldVisible" :treasure-id="selectedTreasure.id" />
     <HistoryDialog v-if="treasureHistoryVisible && selectedTreasure" v-model="treasureHistoryVisible" :title="selectedTreasure.title + '・收益歷程'" :description="yieldHistoryDescription">
       <template #actions><el-button link type="primary" @click="openTreasureYield(selectedTreasure)">＋記收益</el-button></template>

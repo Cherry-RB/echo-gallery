@@ -3,7 +3,6 @@ package com.echogallery.treasure;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 
-import com.echogallery.experiment.Experiment;
 import com.echogallery.user.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -38,9 +37,6 @@ public class Treasure {
     private LocalDate acquiredOn;
     @Column(name = "is_archived", nullable = false)
     private boolean archived;
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "source_experiment_id")
-    private Experiment sourceExperiment;
     @Column(name = "created_at", nullable = false, updatable = false)
     private ZonedDateTime createdAt;
     @Column(name = "updated_at", nullable = false)

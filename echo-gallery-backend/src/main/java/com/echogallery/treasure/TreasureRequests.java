@@ -17,7 +17,6 @@ public final class TreasureRequests {
             @Size(max = 2048) String coverImageUrl,
             @NotNull LocalDate acquiredOn,
             @Size(max = 20) List<@NotNull @Valid Material> materials,
-            @Positive Long sourceExperimentId,
             @Size(max = 20) List<@NotNull @Positive Long> sourceTreasureIds) implements com.echogallery.common.RejectRetiredCardFields {}
 
     public record Basic(
@@ -29,7 +28,6 @@ public final class TreasureRequests {
 
     public record Sources(
             @NotNull @Size(max = 20) List<@NotNull @Valid Material> materials,
-            @Positive Long sourceExperimentId,
             @NotNull @Size(max = 20) List<@NotNull @Positive Long> sourceTreasureIds,
             @NotNull @Min(0) Long expectedSourcesVersion) implements com.echogallery.common.RejectRetiredCardFields {}
 

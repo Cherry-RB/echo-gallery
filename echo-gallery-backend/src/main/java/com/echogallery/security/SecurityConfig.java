@@ -106,8 +106,8 @@ public class SecurityConfig {
         // 本地環境預設為 localhost；正式環境只允許 FRONTEND_URL 指定的來源。
         configuration.setAllowedOrigins(List.of(frontendUrl));
 
-        // 允許所有 HTTP 方法 (GET, POST, PUT, DELETE, OPTIONS)
-        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
+        // 允許 API 使用的 HTTP 方法，包含議題與領域的局部更新。
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 
         // 允許前端帶過來的所有 Headers (如 Authorization, Content-Type)
         configuration.setAllowedHeaders(List.of("*"));

@@ -12,7 +12,6 @@ import { ElMessage } from 'element-plus'
 const api = vi.hoisted(() => ({ list: vi.fn(), create: vi.fn(), update: vi.fn(), replaceSources: vi.fn(), replaceWorks: vi.fn(), passTrial: vi.fn(), createTrial: vi.fn(), updateTrial: vi.fn(), createYield: vi.fn(), updateYield: vi.fn(), confirm: vi.fn(), cards: vi.fn(), experiments: vi.fn(), works: vi.fn(), workCandidates: vi.fn() }))
 vi.mock('../../utils/api/treasureApi', () => ({ treasureApi: api }))
 vi.mock('../../utils/api/cardApi', () => ({ cardApi: { searchCards: api.cards } }))
-vi.mock('../../utils/api/experimentApi', () => ({ experimentApi: { getExperiments: api.experiments } }))
 vi.mock('../../utils/api/workApi', () => ({ workApi: { fromTreasure: api.works, treasureCandidates: api.workCandidates, replaceTreasureWorks: api.replaceWorks } }))
 vi.mock('element-plus', () => ({ ElMessage: { warning: vi.fn(), success: vi.fn(), error: vi.fn() }, ElMessageBox: { confirm: api.confirm } }))
 
@@ -92,12 +91,12 @@ describe('展品表單互動', () => {
     expect(api.update.mock.calls[0]![1]).not.toHaveProperty('workIds')
     wrapper.unmount()
   })
-  it('建立展品保留指定來源實驗', async () => {
+  it('建立展品僅帶素材與來源展品', async () => {
     api.create.mockResolvedValue({ id: 3 })
-    const wrapper = mount(TreasureFormDialog, { props: { modelValue: true, sourceExperiment: { id: 21, title: '實驗' } }, global: global() })
+    const wrapper = mount(TreasureFormDialog, { props: { modelValue: true,  }, global: global() })
     await wrapper.get('input').setValue('成果')
     await wrapper.get('footer button:last-child').trigger('click')
-    await vi.waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ sourceExperimentId: 21, materials: [], sourceTreasureIds: [] })))
+    await vi.waitFor(() => expect(api.create).toHaveBeenCalledWith(expect.objectContaining({ materials: [], sourceTreasureIds: [] })))
     wrapper.unmount()
   })
   it('來源循環被後端拒絕時保留輸入與開啟狀態', async () => {
@@ -145,11 +144,10 @@ describe('展品表單互動', () => {
     await flushPromises()
     await wrapper.findAll('button').find(button => button.text() === '＋素材連結')!.trigger('click')
     await wrapper.get('.material-editor input').setValue('https://example.com/reference')
-    tabs.vm.$emit('update:modelValue', 'experiment')
-    await vi.waitFor(() => expect(wrapper.findAll('.source-options .picker-option')).toHaveLength(2))
-    await wrapper.findAll('.source-options .picker-option')[1]!.trigger('click')
+    tabs.vm.$emit('update:modelValue', 'treasure')
+    await flushPromises()
     ;(wrapper.vm as unknown as { confirm: () => void }).confirm()
-    expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({ treasures: [{ id: 1 }], materials: [{ url: 'https://example.com/reference' }], experiment: { id: 22 } })
+    expect(wrapper.emitted('confirm')?.[0]?.[0]).toMatchObject({ treasures: [{ id: 1 }], materials: [{ url: 'https://example.com/reference' }] })
     expect(api.cards).not.toHaveBeenCalled()
     wrapper.unmount()
   })

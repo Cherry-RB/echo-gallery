@@ -8,9 +8,9 @@ import type { WorkSummary } from '../../types/work'
 const list = vi.hoisted(() => vi.fn())
 vi.mock('../../utils/api/workApi', () => ({ workApi: { list } }))
 vi.mock('../../utils/api/request', () => ({ default: vi.fn() }))
-vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ fullPath: '/experiments/7' }) }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push: vi.fn() }), useRoute: () => ({ fullPath: '/domains/7' }) }))
 
-const work: WorkSummary = { id: 12, title: '虛構作品', description: '作品庫的完整說明', experimentId: 7, experimentTitle: '寫作', editorMode: 'INTERNAL', stage: 'WORKING', nextStep: '', published: false, archived: false, treasureId: null, characterCount: 0, editedAt: '2026-10-22T00:00:00Z' }
+const work: WorkSummary = { id: 12, title: '虛構作品', description: '作品庫的完整說明', domainId: 7, domainTitle: '寫作', editorMode: 'INTERNAL', stage: 'WORKING', nextStep: '', published: false, archived: false, treasureId: null, characterCount: 0, editedAt: '2026-10-22T00:00:00Z' }
 
 describe('作品接續摘要', () => {
   it('只有選擇隱藏空作品時才收起區塊，載入與失敗仍可見', async () => {
@@ -33,10 +33,10 @@ describe('作品接續摘要', () => {
       await wrapper.get('[role="alert"] button').trigger('click')
       await flushPromises()
       expect(wrapper.find('.resume-work').exists()).toBe(false)
-      await wrapper.setProps({ hideEmpty: false, experimentId: 7 })
+      await wrapper.setProps({ hideEmpty: false, domainId: 7 })
       await flushPromises()
       expect(wrapper.find('.resume-work').exists()).toBe(true)
-      expect(wrapper.text()).toContain('此實驗目前沒有未封存的作品')
+      expect(wrapper.text()).toContain('此領域目前沒有未封存的作品')
     } finally { wrapper.unmount(); client.clear() }
   })
 
@@ -75,20 +75,20 @@ describe('作品接續摘要', () => {
   })
 
   it.each([
-    { experimentId: undefined, size: 3, compact: false },
-    { experimentId: 7, size: 3, compact: false },
-    { experimentId: 7, size: 3, compact: true },
-  ])('保留接續數量與返回脈絡：實驗 $experimentId、緊湊 $compact', async ({ experimentId, size, compact }) => {
+    { domainId: undefined, size: 3, compact: false },
+    { domainId: 7, size: 3, compact: false },
+    { domainId: 7, size: 3, compact: true },
+  ])('保留接續數量與返回脈絡：實驗 $domainId、緊湊 $compact', async ({ domainId, size, compact }) => {
     list.mockResolvedValue({ content: [work], totalElements: 4 })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
-    const wrapper = mount(WorkResume, { props: { experimentId, compact }, global: { plugins: [[VueQueryPlugin, { queryClient: client }]], stubs: {
+    const wrapper = mount(WorkResume, { props: { domainId, compact }, global: { plugins: [[VueQueryPlugin, { queryClient: client }]], stubs: {
       WorkFormDialog: true,
       RouterLink: { name: 'RouterLink', props: ['to'], template: '<a><slot /></a>' },
       'el-button': { template: '<button><slot /></button>' },
     } } })
     try {
       await vi.waitFor(() => expect(wrapper.find('.resume-entry').exists()).toBe(true))
-      expect(list).toHaveBeenCalledWith({ experimentId, size })
+      expect(list).toHaveBeenCalledWith({ domainId, size })
       expect(wrapper.text()).not.toContain('作品庫的完整說明')
       expect(wrapper.find('.resume-entry-next').exists()).toBe(false)
       if (compact) {
@@ -98,11 +98,11 @@ describe('作品接續摘要', () => {
         expect(wrapper.get('.resume-entry').classes()).toContain('resume-entry--compact')
       }
       const links = wrapper.findAllComponents({ name: 'RouterLink' })
-      expect(links.find(link => link.text() === (compact ? '查看全部' : '查看全部作品'))!.props('to')).toEqual({ path: '/works', query: experimentId ? { experimentId } : {} })
-      expect(links.find(link => link.text() === '虛構作品')!.props('to')).toEqual({ path: '/works/12', query: { from: '/experiments/7' } })
+      expect(links.find(link => link.text() === (compact ? '查看全部' : '查看全部作品'))!.props('to')).toEqual({ path: '/works', query: domainId ? { domainId } : {} })
+      expect(links.find(link => link.text() === '虛構作品')!.props('to')).toEqual({ path: '/works/12', query: { from: '/domains/7' } })
       expect(wrapper.text()).not.toContain('繼續製作 →')
       await wrapper.get('button').trigger('click')
-      expect(wrapper.findComponent({ name: 'WorkFormDialog' }).props('experimentId')).toBe(experimentId)
+      expect(wrapper.findComponent({ name: 'WorkFormDialog' }).props('domainId')).toBe(domainId)
     } finally { wrapper.unmount(); client.clear() }
   })
 })

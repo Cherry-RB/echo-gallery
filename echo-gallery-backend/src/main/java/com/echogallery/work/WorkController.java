@@ -16,15 +16,15 @@ public class WorkController {
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<ErrorResponse> error(ResponseStatusException e) { return ResponseEntity.status(e.getStatusCode()).body(new ErrorResponse(e.getReason(), e.getStatusCode().value())); }
     @GetMapping public PageResponse<WorkService.Summary> list(
-            @RequestParam(name = "keyword", required = false) String keyword, @RequestParam(name = "experimentId", required = false) Long experimentId,
+            @RequestParam(name = "keyword", required = false) String keyword, @RequestParam(name = "domainId", required = false) Long domainId,
             @RequestParam(name = "unassigned", defaultValue = "false") boolean unassigned, @RequestParam(name = "stage", required = false) CreativeWork.Stage stage,
             @RequestParam(name = "published", required = false) Boolean published, @RequestParam(name = "archived", defaultValue = "false") String archived,
             @RequestParam(name = "page", defaultValue = "0") int page, @RequestParam(name = "size", defaultValue = "20") int size,
-            @RequestParam(name = "experimentIds", required = false) List<Long> experimentIds,
+            @RequestParam(name = "domainIds", required = false) List<Long> domainIds,
             @RequestParam(name = "stages", required = false) List<CreativeWork.Stage> stages) {
-        return service.list(keyword, experimentIds != null ? experimentIds : experimentId == null ? List.of() : List.of(experimentId), unassigned, stages != null ? stages : stage == null ? List.of() : List.of(stage), published, "all".equals(archived) ? null : Boolean.valueOf(archived), page, size);
+        return service.list(keyword, domainIds != null ? domainIds : domainId == null ? List.of() : List.of(domainId), unassigned, stages != null ? stages : stage == null ? List.of() : List.of(stage), published, "all".equals(archived) ? null : Boolean.valueOf(archived), page, size);
     }
-    @GetMapping("/experiments") public List<WorkService.ExperimentOption> experiments() { return service.experiments(); }
+    @GetMapping("/domains") public List<WorkService.DomainOption> domains() { return service.domains(); }
     @GetMapping("/treasure/{id}") public List<WorkService.Summary> treasure(@PathVariable("id") Long id) { return service.fromTreasure(id); }
     @GetMapping("/treasure/{id}/candidates") public PageResponse<WorkService.Summary> treasureCandidates(
             @PathVariable("id") Long id, @RequestParam(name = "keyword", required = false) String keyword,
@@ -35,8 +35,8 @@ public class WorkController {
             @PathVariable("id") Long id, @Valid @RequestBody WorkRequests.TreasureWorks request) {
         return service.replaceTreasureWorks(id, request);
     }
-    @GetMapping("/candidates") public PageResponse<WorkService.SourceView> candidates(@RequestParam("kind") String kind, @RequestParam(name = "keyword", required = false) String keyword, @RequestParam(name = "experimentId", required = false) Long experimentId, @RequestParam(name = "page", defaultValue = "0") int page, @RequestParam(name = "size", defaultValue = "20") int size) { return service.candidates(kind, keyword, experimentId, page, size); }
-    @GetMapping("/usages") public List<WorkService.Usage> usages(@RequestParam(name = "cardIds", defaultValue = "") List<Long> cardIds, @RequestParam(name = "recordIds", defaultValue = "") List<Long> recordIds) { return service.usages(cardIds, recordIds); }
+    @GetMapping("/candidates") public PageResponse<WorkService.SourceView> candidates(@RequestParam("kind") String kind, @RequestParam(name = "keyword", required = false) String keyword, @RequestParam(name = "domainId", required = false) Long domainId, @RequestParam(name = "page", defaultValue = "0") int page, @RequestParam(name = "size", defaultValue = "20") int size) { return service.candidates(kind, keyword, domainId, page, size); }
+    @GetMapping("/usages") public List<WorkService.Usage> usages(@RequestParam(name = "cardIds", defaultValue = "") List<Long> cardIds, @RequestParam(name = "issueIds", defaultValue = "") List<Long> issueIds) { return service.usages(cardIds, issueIds); }
     @PostMapping public WorkService.Detail create(@Valid @RequestBody WorkRequests.Info r) { return service.create(r); }
     @GetMapping("/{id}") public WorkService.Detail detail(@PathVariable("id") Long id) { return service.detail(id); }
     @PutMapping("/{id}") public WorkService.Detail update(@PathVariable("id") Long id, @Valid @RequestBody WorkRequests.Info r) { return service.update(id, r); }

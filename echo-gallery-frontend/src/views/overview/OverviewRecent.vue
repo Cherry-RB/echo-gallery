@@ -23,7 +23,7 @@ const period = computed(() => overview.value?.period ?? {
   recentTreasureYields: [],
   recentTreasureProgress: [],
   activities: [],
-  recentExperimentMaterials: [],
+  recentThinkingMaterials: [],
 })
 
 const treasureSections = computed(() => [
@@ -34,21 +34,21 @@ const treasureSections = computed(() => [
 ])
 
 const periodFigures = computed(() => [
-  { key: 'materials', value: period.value.activities.find(item => item.key === 'experiment-material')?.value ?? 0, unit: '筆', label: '新增素材連結', description: '近期加入探索紀錄的素材', explanation: '來源不限收藏卡片；修改既有素材的備註不算新增。' },
+  { key: 'materials', value: period.value.activities.find(item => item.key === 'thinking-material')?.value ?? 0, unit: '筆', label: '新增素材連結', description: '近期加入思考紀錄的素材', explanation: '來源不限收藏卡片；修改既有素材的備註不算新增。' },
   { key: 'treasure-yield', value: period.value.treasureGrowth.yieldTreasureCount, unit: '件', label: '展品再現價值', description: `留下 ${period.value.treasureGrowth.yieldRecordCount} 筆收益`, explanation: '以實際發生日期計算。相同成果的多筆收益仍為一件展品；設定挑戰不算產出，也不代表已取得收入。' },
 ])
 
 const activityDefinitions = {
-  'experiment-material': '新增素材連結', 'exploration-record': '留下探索發現', 'treasure-collected': '展品入藏', 'treasure-promoted': '曾晉級的展品', 'treasure-yield': '展品收益',
+  'thinking-material': '新增素材連結', 'thinking-record': '留下思考紀錄', 'treasure-collected': '展品入藏', 'treasure-promoted': '曾晉級的展品', 'treasure-yield': '展品收益',
 } as const
 
 const formatDate = (value: string) => new Intl.DateTimeFormat('zh-TW', { month: 'numeric', day: 'numeric' }).format(new Date(value))
-const openExperiment = (experimentId: number) => router.push({ name: 'ExperimentDetail', params: { id: experimentId } })
+const openExperiment = (experimentId: number) => router.push('/thinking/' + experimentId)
 </script>
 
 <template>
   <section class="overview-page app-page app-page--workspace">
-    <PageHeader title="近期回顧" description="回看近期的探索紀錄、素材與展品成果。">
+    <PageHeader title="近期回顧" description="回看近期的思考紀錄、素材與展品成果。">
       <template #actions><OverviewNavigation /></template>
     </PageHeader>
 
@@ -76,12 +76,12 @@ const openExperiment = (experimentId: number) => router.push({ name: 'Experiment
 
         <div class="content-grid content-grid--single">
           <section class="content-panel" aria-labelledby="overview-materials-title">
-            <div class="section-title-row"><div><span class="section-eyebrow">材料聚集</span><h2 id="overview-materials-title">新增素材連結</h2></div><el-tooltip content="這些是近期加入探索紀錄的素材連結。" placement="top"><el-icon class="info-icon"><InfoFilled /></el-icon></el-tooltip></div>
-            <div v-if="period.recentExperimentMaterials.length" class="content-list">
-              <article v-for="material in period.recentExperimentMaterials.slice(0, 3)" :key="material.id" class="content-card">
+            <div class="section-title-row"><div><span class="section-eyebrow">材料聚集</span><h2 id="overview-materials-title">新增素材連結</h2></div><el-tooltip content="這些是近期加入思考紀錄的素材連結。" placement="top"><el-icon class="info-icon"><InfoFilled /></el-icon></el-tooltip></div>
+            <div v-if="period.recentThinkingMaterials.length" class="content-list">
+              <article v-for="material in period.recentThinkingMaterials.slice(0, 3)" :key="material.id" class="content-card">
                 <span class="content-card-date">{{ formatDate(material.addedAt) }} · 素材連結</span>
                 <MaterialLinkItem :material="material" />
-                <button type="button" class="context-link" @click="openExperiment(material.experimentId)">{{ material.experimentTitle }}</button>
+                <button type="button" class="context-link" @click="openExperiment(material.issueId)">{{ material.issueTitle }}</button>
               </article>
             </div>
             <p v-else class="empty-copy">這段時間沒有新加入探索線的材料。</p>

@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from './authStore'
 import { queryClient } from '../utils/queryClient'
+import { captureAuthSession } from '../utils/authSession'
 
 const authApiMock = vi.hoisted(() => ({
   login: vi.fn(),
@@ -16,6 +17,30 @@ vi.mock('../utils/api/authApi', () => ({
 }))
 
 describe('authStore', () => {
+  it('同帳號重新登入及登出使舊請求的 session 失效', async () => {
+    const store = useAuthStore()
+    authApiMock.login.mockResolvedValue({ id: 42, token: 'same-token', username: '甲' })
+    authApiMock.logout.mockResolvedValue(undefined)
+    await store.login({ email: 'a@example.com', password: 'password123' })
+    const beforeLogin = captureAuthSession()
+    await store.login({ email: 'a@example.com', password: 'password123' })
+    expect(beforeLogin()).toBe(false)
+    const beforeLogout = captureAuthSession()
+    await store.logout()
+    expect(beforeLogout()).toBe(false)
+  })
+
+  it('相同帳號與 token 的 demo 重設仍使舊請求失效', async () => {
+    const store = useAuthStore()
+    const auth = { id: 7, token: 'same-demo-token', username: 'Demo' }
+    authApiMock.createDemoSession.mockResolvedValue(auth)
+    authApiMock.resetDemoSession.mockResolvedValue(auth)
+    await store.startDemo('tech')
+    const beforeReset = captureAuthSession()
+    await store.resetDemo()
+    expect(beforeReset()).toBe(false)
+    expect(store.token).toBe(auth.token)
+  })
   it('更換帳號時清除作品查詢快取，避免顯示上一個帳號內容', async () => {
     const store = useAuthStore()
     authApiMock.login.mockResolvedValueOnce({ id: 1, token: 'a', username: '甲' })
