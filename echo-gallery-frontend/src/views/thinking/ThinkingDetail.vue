@@ -360,6 +360,9 @@ h1 { margin: 0; color: var(--el-text-color-primary); font-size: var(--type-detai
 .thinking-disclosure-icon { width: 14px; height: 14px; flex-shrink: 0; color: var(--el-text-color-secondary); transition: transform .2s; }
 .thinking-disclosure-icon.is-open { transform: rotate(90deg); }
 .thinking-disclosure:hover, .thinking-disclosure:focus-visible { color: var(--el-color-primary); }
+.thinking-history > header { gap: 0; }
+.thinking-history > header > h2 { flex: 1; }
+.thinking-history-toggle { box-sizing: border-box; padding-inline-end: var(--space-md); }
 .thinking-properties { min-width: 0; }
 .thinking-properties > * + * { margin-top: var(--space-md); }
 .thinking-status-trigger { display: inline-flex; align-items: center; gap: var(--space-xs); min-height: 32px; padding-inline: var(--space-sm); border: 1px solid var(--el-border-color); border-radius: var(--radius-sm); background: var(--el-fill-color-blank); color: var(--el-text-color-regular); font: inherit; font-size: var(--type-ui); cursor: pointer; }

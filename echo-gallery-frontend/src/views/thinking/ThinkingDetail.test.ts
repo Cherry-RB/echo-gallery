@@ -90,6 +90,16 @@ describe('議題閱讀與收合', () => {
     expect(api.content).toHaveBeenCalledExactlyOnceWith(7)
   })
 
+  it('更多內容展開後直接編輯，閱讀狀態不連帶收合', async () => {
+    const { wrapper } = await render()
+    const toggle = wrapper.get('.thinking-history-toggle')
+    await toggle.trigger('click'); await flushPromises()
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+    await wrapper.get('[aria-label="編輯更多內容"]').trigger('click'); await flushPromises()
+    expect(wrapper.get('.dialog textarea').element).toHaveProperty('value', '舊本文')
+    expect(toggle.attributes('aria-expanded')).toBe('true')
+  })
+
   it('空議題保留所有欄位，兩個當前內容欄位以同一版本一次儲存', async () => {
     api.get.mockResolvedValue({ ...issue, latestCreatedAt: null, latestText: null, latestPreview: '', hasHistory: false })
     const { wrapper } = await render()
