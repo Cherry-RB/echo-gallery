@@ -4,6 +4,8 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import AppDialog from '../AppDialog.vue'
+import SortableList from '../ui/SortableList.vue'
+import { useCollectionOrder } from '../../utils/composables/useCollectionOrder'
 import { cardThemeBoardApi } from '../../utils/api/cardThemeBoardApi'
 import { cardThemeBoardQueryKey, useCardThemeBoards } from '../../utils/composables/useCardThemeBoards'
 import { tagApi } from '../../utils/api/tagApi'
@@ -14,7 +16,11 @@ const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const client = useQueryClient()
 const themes = useCardThemeBoards()
-const ordered = ref<CardThemeBoard[]>([])
+const { ordered, reordering, reorder, move } = useCollectionOrder<CardThemeBoard>(
+  () => themes.data.value,
+  items => cardThemeBoardApi.reorder(items.map(item => item.id)),
+  () => client.invalidateQueries({ queryKey: cardThemeBoardQueryKey }),
+)
 const mode = ref<'directory' | 'editor'>('directory')
 const editorReady = ref(false)
 const editingId = ref<number | null>(null)
@@ -25,7 +31,6 @@ const nameMode = ref<'automatic' | 'manual'>('automatic')
 const tagSearch = ref('')
 const debouncedTagSearch = ref('')
 const tagPage = ref(0)
-const reordering = ref(false)
 let searchTimer: ReturnType<typeof setTimeout> | undefined
 
 const editor = reactive<{ name: string; tagMode: CardThemeBoardTagMode; makeDefault: boolean }>({
@@ -34,7 +39,6 @@ const editor = reactive<{ name: string; tagMode: CardThemeBoardTagMode; makeDefa
   makeDefault: false,
 })
 
-watch(() => themes.data.value, value => { ordered.value = value ? [...value] : [] }, { immediate: true })
 watch(() => props.modelValue, visible => {
   if (!visible) resetEditor()
 })
@@ -192,22 +196,7 @@ const save = useMutation({
 })
 
 async function moveTheme(index: number, offset: number) {
-  const nextIndex = index + offset
-  if (nextIndex < 0 || nextIndex >= ordered.value.length || reordering.value) return
-  const previous = [...ordered.value]
-  const next = [...ordered.value]
-  const [theme] = next.splice(index, 1)
-  if (!theme) return
-  next.splice(nextIndex, 0, theme)
-  ordered.value = next
-  reordering.value = true
-  try {
-    await cardThemeBoardApi.reorder(next.map(item => item.id))
-    await client.invalidateQueries({ queryKey: cardThemeBoardQueryKey })
-  } catch (error: any) {
-    ordered.value = previous
-    ElMessage.error(error.response?.data?.message || '無法更新主題排序。')
-  } finally { reordering.value = false }
+  await move(index, offset)
 }
 
 function handleThemeCommand(command: string, theme: CardThemeBoard, index: number) {
@@ -249,7 +238,7 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
     <template v-if="!editorOpen">
       <div class="directory-heading">
         <span v-if="ordered.length" class="theme-count">已建立 {{ ordered.length }} 個主題</span>
-        <el-button type="primary" :icon="Plus" @click="openNew">建立主題</el-button>
+        <el-button type="primary" :icon="Plus" :disabled="reordering" @click="openNew">建立主題</el-button>
       </div>
       <p v-if="themes.isPending.value" class="dialog-hint">正在載入主題…</p>
       <p v-else-if="themes.isError.value" class="dialog-hint">無法載入主題，請關閉後重試。</p>
@@ -257,9 +246,9 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
         <p>還沒有主題。</p>
         <el-button type="primary" plain @click="openNew">建立第一個主題</el-button>
       </div>
-      <ol v-else class="theme-list">
-        <li v-for="(theme, index) in ordered" :key="theme.id" class="theme-row">
-          <button type="button" class="theme-open" @click="openEdit(theme)">
+      <SortableList v-else class="theme-list" :items="ordered" :disabled="reordering" label="主題看板排序" :item-label="theme => theme.name" @reorder="reorder">
+        <template #default="{ item: theme, index }"><div class="theme-row">
+          <button type="button" class="theme-open" :disabled="reordering" @click="openEdit(theme)">
             <span class="theme-row-heading"><strong>{{ theme.name }}</strong><el-tag v-if="theme.isDefault" size="small" effect="plain">預設</el-tag></span>
             <span class="theme-tag-list"><el-tag v-for="tag in theme.tags" :key="tag.id" size="small" effect="plain">{{ tag.name }}</el-tag><span v-if="theme.tags.length > 1" class="theme-meta">・{{ theme.tagMode === 'AND' ? 'AND：全部都要有' : 'OR：任一個即可' }}</span><span v-if="!theme.tags.length" class="needs-setup">需要重新設定標籤</span></span>
           </button>
@@ -275,8 +264,8 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
               </template>
             </el-dropdown>
           </div>
-        </li>
-      </ol>
+        </div></template>
+      </SortableList>
     </template>
 
     <template v-else>
@@ -379,7 +368,6 @@ function closeDialog(value: boolean) { if (!value) emit('update:modelValue', fal
   align-items: center;
   gap: var(--space-sm);
   padding: var(--space-md) 0;
-  border-bottom: 1px solid var(--el-border-color-lighter);
 }
 
 .theme-open {

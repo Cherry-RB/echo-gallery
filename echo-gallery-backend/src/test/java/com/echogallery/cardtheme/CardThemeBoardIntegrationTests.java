@@ -159,6 +159,12 @@ class CardThemeBoardIntegrationTests extends IntegrationTestBase {
         mockMvc.perform(put("/api/card-theme-boards/order")
                         .header(HttpHeaders.AUTHORIZATION, bearer(token))
                         .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"themeBoardIds\":[%d,%d,%d]}".formatted(firstId, secondId, firstId)))
+                .andExpect(status().isBadRequest());
+
+        mockMvc.perform(put("/api/card-theme-boards/order")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"themeBoardIds\":[%d,%d]}".formatted(secondId, firstId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(secondId))

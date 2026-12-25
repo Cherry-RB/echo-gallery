@@ -66,7 +66,7 @@ public class CardThemeBoardService {
         List<CardThemeBoard> current = boards.findAllByUserIdOrdered(userId);
         List<Long> requested = request.themeBoardIds().stream().distinct().toList();
         Set<Long> currentIds = current.stream().map(CardThemeBoard::getId).collect(java.util.stream.Collectors.toSet());
-        if (requested.size() != current.size() || !currentIds.equals(new java.util.HashSet<>(requested))) {
+        if (requested.size() != request.themeBoardIds().size() || requested.size() != current.size() || !currentIds.equals(new java.util.HashSet<>(requested))) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "主題排序必須包含全部主題且不可重複");
         }
         var byId = current.stream().collect(java.util.stream.Collectors.toMap(CardThemeBoard::getId, board -> board));
