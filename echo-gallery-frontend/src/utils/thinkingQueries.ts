@@ -3,6 +3,16 @@ import type { ThinkingContent, ThinkingIssue, ThinkingMaterials, ThinkingPage, T
 import { thinkingApi } from './api/thinkingApi'
 import { captureAuthSession, type AuthSessionGuard } from './authSession'
 
+export async function removeThinkingIssueQueries(client: QueryClient, id: number, session: AuthSessionGuard) {
+  if (!session()) return
+  // 刪除後先停止並移除單筆查詢，避免刷新集合時重新讀取已不存在的議題。
+  const filters = { predicate: (query: { queryKey: readonly unknown[] }) =>
+    query.queryKey[0] === 'thinking' && query.queryKey[2] === id &&
+    ['issue', 'content', 'materials', 'works'].includes(String(query.queryKey[1])) }
+  await client.cancelQueries(filters)
+  if (session()) client.removeQueries(filters)
+}
+
 async function cancelThinkingQueries(client: QueryClient, id: number) {
   // 查詢完成時會直接寫入快取，必須先取消，才能讓下方的版本檢查生效。
   await Promise.all([

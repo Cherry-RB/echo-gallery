@@ -8,7 +8,8 @@ public final class ThinkingResponses {
     private ThinkingResponses() {}
 
     public record Domain(Long id, String name, String description, String desiredChange,
-            String themeColor, long version, ZonedDateTime createdAt, ZonedDateTime updatedAt) {}
+            String themeColor, long version, ZonedDateTime createdAt, ZonedDateTime updatedAt,
+            boolean archived, int displayOrder) {}
     public record DomainRef(Long id, String name) {}
     public record Issue(Long id, String title, String description, String currentFocus, String nextStep,
             String conclusion, ThinkingStatus status, DomainRef domain, String latestPreview, String latestText,

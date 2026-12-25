@@ -22,17 +22,22 @@ public class ThinkingController {
     public ThinkingResponses.Domain updateDomain(@PathVariable("id") Long id, @Valid @RequestBody ThinkingRequests.DomainSave request) { return service.updateDomain(id, request); }
     @DeleteMapping("/domains/{id}")
     public void deleteDomain(@PathVariable("id") Long id, @RequestParam("expectedVersion") long version) { service.deleteDomain(id, version); }
+    @PutMapping("/domains/{id}/archive")
+    public ThinkingResponses.Domain archiveDomain(@PathVariable("id") Long id, @Valid @RequestBody ThinkingRequests.DomainArchive request) { return service.archiveDomain(id, request); }
+    @PutMapping("/domains/order")
+    public List<ThinkingResponses.Domain> orderDomains(@Valid @RequestBody ThinkingRequests.DomainOrder request) { return service.orderDomains(request); }
 
     @GetMapping("/issues")
     public PageResponse<ThinkingResponses.Issue> list(
             @RequestParam(name = "keyword", defaultValue = "") String keyword,
             @RequestParam(name = "domainId", required = false) Long domainId,
             @RequestParam(name = "unclassified", defaultValue = "false") boolean unclassified,
+            @RequestParam(name = "archivedDomains", defaultValue = "false") boolean archivedDomains,
             @RequestParam(name = "status", defaultValue = "ALL") String status,
             @RequestParam(name = "sort", defaultValue = "updated") String sort,
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "20") int size) {
-        return service.list(keyword, domainId, unclassified, status, sort, page, size);
+        return service.list(keyword, domainId, unclassified, archivedDomains, status, sort, page, size);
     }
     @PostMapping("/issues")
     public ThinkingResponses.Issue create(@Valid @RequestBody ThinkingRequests.Create request) { return service.create(request); }

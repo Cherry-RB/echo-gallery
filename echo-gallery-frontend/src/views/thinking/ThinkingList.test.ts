@@ -7,14 +7,14 @@ import ExpandableText from '../../components/ExpandableText.vue'
 import type { ThinkingDomain, ThinkingPage } from '../../types/thinking'
 import { invalidateAuthSession } from '../../utils/authSession'
 
-const api = vi.hoisted(() => ({ list: vi.fn(), domains: vi.fn(), delete: vi.fn(), confirm: vi.fn(), info: vi.fn(), error: vi.fn() }))
+const api = vi.hoisted(() => ({ list: vi.fn(), domains: vi.fn(), delete: vi.fn(), deleteDomain: vi.fn(), confirm: vi.fn(), info: vi.fn(), error: vi.fn() }))
 vi.mock('../../utils/api/thinkingApi', () => ({ thinkingApi: api }))
 vi.mock('element-plus', async original => ({ ...await original<typeof import('element-plus')>(),
   ElMessageBox: { confirm: api.confirm }, ElMessage: { error: api.error } }))
 const wrappers: ReturnType<typeof mount>[] = [], clients: QueryClient[] = []
 afterEach(() => { wrappers.splice(0).forEach(w => w.unmount()); clients.splice(0).forEach(c => c.clear()); vi.resetAllMocks() })
 
-async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = []) {
+async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = [], withDomainManager = false) {
   api.domains.mockResolvedValue(domains); api.confirm.mockResolvedValue(true)
   api.list.mockResolvedValue({ content: [{ id: 7, title: '原議題', rowVersion: 1, infoVersion: 1 }],
     page: 0, size: 20, totalElements: 1, totalPages: 1 })
@@ -26,9 +26,14 @@ async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = []
       PageHeader: { template: '<header><slot name="actions" /></header>' },
       ThinkingIssueCard: { props: ['issue'], emits: ['delete', 'status'],
         template: '<article><button @click="$emit(\'delete\', issue)">刪除</button><button @click="$emit(\'status\', issue, \'TRYING\')">改狀態</button></article>' },
-      ThinkingDomainManager: true, ThinkingEditDialog: true, ThinkingRecordDialog: true, AppEmptyState: true,
+      ThinkingDomainManager: !withDomainManager, ThinkingEditDialog: true, ThinkingRecordDialog: true, AppEmptyState: true,
+      AppDialog: { template: '<section><slot /><footer><slot name="footer" :request-close="() => {}" /></footer></section>' },
       'el-button': { template: '<button><slot /></button>' }, 'el-input': true, 'el-select': true,
       'el-option': true, 'el-skeleton': true, 'el-result': true, 'el-pagination': true,
+      'el-alert': true, 'el-form': true, 'el-form-item': true,
+      'el-radio-group': true, 'el-radio-button': true,
+      'el-dropdown': { emits: ['command'], template: '<div><button class="delete-domain" @click="$emit(\'command\', \'delete\')">刪除</button><slot /></div>' },
+      'el-dropdown-menu': true, 'el-dropdown-item': true,
       'el-tooltip': { template: '<span><slot /></span>' }, 'el-icon': true,
     },
   } }); wrappers.push(wrapper)
@@ -37,9 +42,56 @@ async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = []
 }
 
 describe('列表寫入的登入與篩選邊界', () => {
+  it('封存前的領域書籤會導向對應封存分類，保留搜尋條件', async () => {
+    const domain = { id: 7, name: '過去的領域', description: '', desiredChange: '', themeColor: 'LEAF', version: 1,
+      createdAt: '', updatedAt: '', archived: true, displayOrder: 1 }
+    const { router } = await renderForWrite('/thinking?domain=7&q=閱讀', [domain])
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ domain: 'archived', archivedDomain: '7', q: '閱讀' }))
+    await vi.waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ domainId: 7, archivedDomains: true })))
+  })
+
+  it('已封存入口固定在未分類之後，不把封存領域列入使用中按鈕', async () => {
+    const domains = [
+      { id: 1, name: '閱讀', description: '', desiredChange: '', themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '', archived: false, displayOrder: 1 },
+      { id: 2, name: '過去的領域', description: '', desiredChange: '', themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '', archived: true, displayOrder: 2 },
+    ]
+    const { wrapper, router } = await renderForWrite('/thinking', domains)
+    expect(wrapper.findAll('nav a').map(link => link.text())).toEqual(['全部議題', '閱讀', '未分類', '已封存'])
+    await wrapper.get('nav a[href*="domain=archived"]').trigger('click')
+    await vi.waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ archivedDomains: true, domainId: undefined })))
+    expect(wrapper.find('.thinking-archive-filter').exists()).toBe(true)
+    await router.push('/thinking?domain=archived&archivedDomain=2')
+    await vi.waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ archivedDomains: true, domainId: 2 })))
+    await wrapper.get('nav a[href="/thinking"]').trigger('click')
+    await vi.waitFor(() => expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ archivedDomains: false, domainId: undefined })))
+  })
+
+  it('從目前領域刪除該領域後，列表刷新不再請求已不存在的領域', async () => {
+    const domain = { id: 7, name: '閱讀', description: '領域脈絡', desiredChange: '',
+      themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '', archived: false, displayOrder: 1 }
+    const { wrapper, router } = await renderForWrite('/thinking?domain=7&q=閱讀&sort=created', [domain], true)
+    let deleted = false
+    api.deleteDomain.mockImplementationOnce(async () => { deleted = true; api.domains.mockResolvedValue([]) })
+    const invalidRead = vi.fn()
+    api.list.mockImplementation(async params => {
+      if (deleted && params.domainId === 7) { invalidRead(); throw new Error('找不到資料') }
+      return { content: [{ id: 7, title: '保留的議題', rowVersion: 1 }], page: 0, size: 20, totalElements: 1, totalPages: 1 }
+    })
+    await wrapper.findAll('button').find(button => button.text() === '管理領域')!.trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('.domain-row').exists()).toBe(true))
+    await wrapper.get('.domain-row .delete-domain').trigger('click'); await flushPromises()
+    expect(api.deleteDomain).toHaveBeenCalledExactlyOnceWith(7, 0)
+    await vi.waitFor(() => expect(router.currentRoute.value.query).toEqual({ q: '閱讀', sort: 'created' }))
+    await flushPromises()
+    expect(api.list).toHaveBeenLastCalledWith(expect.objectContaining({ domainId: undefined, keyword: '閱讀', sort: 'created' }))
+    expect(invalidRead).not.toHaveBeenCalled()
+    expect(wrapper.find('.thinking-direction').exists()).toBe(false)
+    expect(api.error).not.toHaveBeenCalled()
+  })
+
   it('領域預設展開，個別長文保留五行預覽，返回後記住收合狀態', async () => {
     const domain = { id: 7, name: '花花', description: '先觀察開花時間\n記下每週變化', desiredChange: '讓花盆持續開花'.repeat(40),
-      themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '' }
+      themeColor: 'LEAF', version: 0, createdAt: '', updatedAt: '', archived: false, displayOrder: 1 }
     const { wrapper, router } = await renderForWrite('/thinking?sort=created', [domain])
     expect(wrapper.find('.thinking-direction').exists()).toBe(false)
     const entry = wrapper.get('nav a[href*="domain=7"]')
@@ -136,7 +188,7 @@ describe('議題列表有效頁碼', () => {
     expect(router.currentRoute.value.query).toMatchObject({ q: '方向', status: 'THINKING', sort: 'created' })
     await vi.waitFor(() => expect(wrapper.text()).toContain('仍在第一頁的議題'))
     expect(wrapper.find('.empty').exists()).toBe(false)
-    expect(cache.getQueryData<ThinkingPage>(['thinking', 'issues', { keyword: '方向', domainId: undefined,
+    expect(cache.getQueryData<ThinkingPage>(['thinking', 'issues', { keyword: '方向', domainId: undefined, archivedDomains: false,
       unclassified: false, status: 'THINKING', sort: 'created', page: 0, size: 20 }])?.totalElements).toBe(20)
   })
 })

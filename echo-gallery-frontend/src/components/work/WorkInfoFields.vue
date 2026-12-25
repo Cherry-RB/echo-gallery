@@ -5,7 +5,7 @@ export const WORK_FORM_WIDTH = 'min(620px, calc(100vw - 32px))'
 <script setup lang="ts">
 import type { DomainOption, WorkInfo, WorkMode } from '../../types/work'
 const form = defineModel<WorkInfo>({ required: true })
-defineProps<{ domains?: DomainOption[]; originalMode?: WorkMode }>()
+defineProps<{ domains?: DomainOption[]; originalMode?: WorkMode; originalDomainId?: number | null }>()
 </script>
 <template>
   <el-form-item class="work-info-field" label="作品名稱" required>
@@ -25,7 +25,7 @@ defineProps<{ domains?: DomainOption[]; originalMode?: WorkMode }>()
     <p class="app-field-counter">總字數：{{ form.description?.length ?? 0 }} / 50,000</p>
   </el-form-item>
   <el-form-item class="work-info-field" label="所屬領域（選填）">
-    <el-select v-model="form.domainId" clearable placeholder="不指定領域"><el-option v-for="e in domains" :key="e.id" :value="e.id" :label="e.title + (e.archived ? '（已封存）' : '')" /></el-select>
+    <el-select v-model="form.domainId" clearable placeholder="不指定領域"><el-option v-for="e in domains" :key="e.id" :value="e.id" :label="e.title + (e.archived ? '（已封存）' : '')" :disabled="e.archived && e.id !== originalDomainId" /></el-select>
     <p class="app-field-help">作品可以獨立存在，也能引用不同議題的素材。</p>
   </el-form-item>
 </template>

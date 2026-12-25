@@ -15,7 +15,7 @@ import ThinkingEditDialog from '../../components/thinking/ThinkingEditDialog.vue
 import { thinkingApi } from '../../utils/api/thinkingApi'
 import { workApi } from '../../utils/api/workApi'
 import { workUseTarget } from '../../utils/workFlow'
-import { publishThinkingParts, refreshThinking } from '../../utils/thinkingQueries'
+import { publishThinkingParts, refreshThinking, removeThinkingIssueQueries } from '../../utils/thinkingQueries'
 import { captureAuthSession } from '../../utils/authSession'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
 import { formatDate } from '../../utils/formatDate'
@@ -26,6 +26,10 @@ const id = computed(() => Number(route.params.id))
 const validId = computed(() => Number.isSafeInteger(id.value) && id.value > 0)
 const issue = useQuery({ queryKey: computed(() => ['thinking', 'issue', id.value]), queryFn: () => thinkingApi.get(id.value), enabled: validId, refetchOnWindowFocus: false })
 const domains = useQuery({ queryKey: ['thinking', 'domains'], queryFn: thinkingApi.domains })
+const issueDomainArchived = computed(() => domains.data.value?.find(domain => domain.id === issue.data.value?.domain?.id)?.archived ?? false)
+const domainLocation = computed(() => ({ path: '/thinking', query: issueDomainArchived.value
+  ? { domain: 'archived', archivedDomain: String(issue.data.value?.domain?.id) }
+  : { domain: String(issue.data.value?.domain?.id) } }))
 const materials = useQuery({ queryKey: computed(() => ['thinking', 'materials', id.value]), queryFn: () => thinkingApi.materials(id.value), enabled: validId })
 const works = useQuery({ queryKey: computed(() => ['thinking', 'works', id.value]), queryFn: () => thinkingApi.works(id.value), enabled: validId })
 const historyOpen = ref(false), recordVisible = ref(false), editVisible = ref(false), settingBusy = ref(false), deleting = ref(false)
@@ -96,7 +100,7 @@ const removeMaterial = async (material: ThinkingMaterial) => {
   }
 }
 const manageWorks = () => {
-  if (issue.data.value) workUseTarget.value = { issueIds: [id.value], issueTitle: issue.data.value.title, domainId: issue.data.value.domain?.id }
+  if (issue.data.value) workUseTarget.value = { issueIds: [id.value], issueTitle: issue.data.value.title, domainId: issueDomainArchived.value ? undefined : issue.data.value.domain?.id }
 }
 const materialCommand = (action: string, material: ThinkingMaterial) => {
   if (action === 'edit') edit('material', material)
@@ -130,6 +134,8 @@ const command = async (value: string) => {
     catch { return }
     if (!session()) return
     await thinkingApi.delete(savedId, expectedVersion)
+    if (!session()) return
+    await removeThinkingIssueQueries(client, savedId, session)
     if (!session()) return
     await Promise.all([client.invalidateQueries({ queryKey: ['thinking'] }), client.invalidateQueries({ queryKey: ['works'] }), client.invalidateQueries({ queryKey: ['overview'] })])
     if (isCurrent()) void router.push('/thinking')
@@ -171,7 +177,7 @@ const command = async (value: string) => {
           <article>
             <header class="thinking-reading-heading">
               <div class="thinking-identity">
-                <RouterLink v-if="issue.data.value.domain" class="thinking-domain-tag" :to="{ path: '/thinking', query: { domain: String(issue.data.value.domain.id) } }">{{ issue.data.value.domain.name }}</RouterLink>
+                <RouterLink v-if="issue.data.value.domain" class="thinking-domain-tag" :to="domainLocation">{{ issue.data.value.domain.name }}{{ issueDomainArchived ? '（已封存）' : '' }}</RouterLink>
                 <span v-else>未分類</span>
                 <span>#{{ issue.data.value.id }}</span>
               </div>
@@ -263,7 +269,7 @@ const command = async (value: string) => {
             <div class="side-panel-heading"><h2>議題設定</h2></div>
             <div class="thinking-setting"><span>領域</span><el-select :model-value="issue.data.value.domain?.id ?? null" clearable :value-on-clear="null" placeholder="未分類" :disabled="settingBusy" aria-label="議題領域" @change="setInfo({ domainId: $event ?? null })">
               <el-option v-if="issue.data.value.domain && !(domains.data.value ?? []).some(d => d.id === issue.data.value?.domain?.id)" :label="issue.data.value.domain.name" :value="issue.data.value.domain.id" />
-              <el-option v-for="domain in domains.data.value" :key="domain.id" :label="domain.name" :value="domain.id" />
+              <el-option v-for="domain in domains.data.value" :key="domain.id" :label="domain.name + (domain.archived ? '（已封存）' : '')" :value="domain.id" :disabled="domain.archived && domain.id !== issue.data.value.domain?.id" />
             </el-select></div>
             <div class="counter-setting"><span>紀錄</span><span class="thinking-counter-value">{{ issue.data.value.recordCount }} 次</span><el-button size="small" link type="primary" @click="edit('counter')">調整</el-button></div>
           </SidePanel>

@@ -25,6 +25,10 @@ public class ThinkingDomain {
     private String desiredChange = "";
     @Column(name = "theme_color", nullable = false, length = 20)
     private String themeColor = "LEAF";
+    @Column(name = "is_archived", nullable = false)
+    private boolean archived;
+    @Column(name = "display_order", nullable = false)
+    private int displayOrder;
     @Version
     private long version;
     @Column(name = "created_at", nullable = false)

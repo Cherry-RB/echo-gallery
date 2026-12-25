@@ -1,6 +1,7 @@
 package com.echogallery.thinking;
 
 import java.util.UUID;
+import java.util.List;
 
 import com.echogallery.material.MaterialLinkInput;
 import jakarta.validation.Valid;
@@ -11,6 +12,9 @@ public final class ThinkingRequests {
 
     public record DomainSave(@NotNull String name, String description, String desiredChange,
             String themeColor, Long expectedVersion) {}
+    public record DomainArchive(@NotNull Boolean archived, @NotNull @Min(0) Long expectedVersion) {}
+    public record DomainPosition(@NotNull Long id, @NotNull @Min(0) Long expectedVersion) {}
+    public record DomainOrder(@NotNull List<@NotNull @Valid DomainPosition> domains) {}
     public record Create(@NotNull String title, Long domainId, String description, String currentFocus,
             String nextStep, String conclusion, @NotNull UUID requestId) {}
     public record Content(@NotNull String text, @NotNull @Min(0) Long expectedContentVersion) {}

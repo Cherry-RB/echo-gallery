@@ -75,7 +75,7 @@ const initialize = async () => {
   try {
     if (props.mode === 'create') {
       // 領域選項失敗仍允許建立未分類議題。
-      domainOptions.value = await thinkingApi.domains().catch(() => [])
+      domainOptions.value = (await thinkingApi.domains().catch(() => [])).filter(domain => !domain.archived)
     }
     if (ticket !== generation) return
     if (props.mode !== 'create' && props.issueId != null) {
@@ -154,7 +154,7 @@ const save = async () => {
     if (mode === 'create' && status === 404) {
       const options = await thinkingApi.domains().catch(() => [])
       if (!session() || ticket !== generation) return
-      domainOptions.value = options
+      domainOptions.value = options.filter(domain => !domain.archived)
       error.value = '所選領域已不存在或無法使用，請改選其他領域或清除分類；標題與說明已保留。'
     }
   } finally { if (ticket === generation) busy.value = false }

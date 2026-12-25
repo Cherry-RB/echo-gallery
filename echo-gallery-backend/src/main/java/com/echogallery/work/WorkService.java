@@ -76,7 +76,7 @@ public class WorkService {
         return page(works.findAll(spec, paging(page, size).withSort(Sort.by(Sort.Direction.DESC, "editedAt", "id"))), this::summary);
     }
     public List<DomainOption> domains() {
-        return domains.findByUserIdOrderByNameAscIdAsc(owner()).stream().map(e -> new DomainOption(e.getId(), e.getName(), false)).toList();
+        return domains.findByUserIdOrderByDisplayOrderAscIdAsc(owner()).stream().map(e -> new DomainOption(e.getId(), e.getName(), e.isArchived())).toList();
     }
     @Transactional public Detail create(WorkRequests.Info request) {
         var user = userLocks.lockOwner(owner());
@@ -264,6 +264,7 @@ public class WorkService {
     private void info(CreativeWork w, WorkRequests.Info r) {
         if (r.title().isBlank()) fail(HttpStatus.BAD_REQUEST, "請輸入作品名稱");
         ThinkingDomain e = r.domainId() == null ? null : domains.findById(r.domainId()).filter(x -> x.getUser().getId().equals(owner())).orElseThrow(this::missing);
+        if (e != null && e.isArchived() && (w.getDomain() == null || !w.getDomain().getId().equals(e.getId()))) fail(HttpStatus.CONFLICT, "領域已封存，請先還原或選擇其他領域");
         String externalUrl = url(r.externalUrl());
         if (!Objects.equals(w.getTitle(), r.title().trim()) || !Objects.equals(w.getDescription(), r.description()) || !Objects.equals(w.getDomain() == null ? null : w.getDomain().getId(), r.domainId()) || w.getEditorMode() != r.editorMode() || !Objects.equals(w.getExternalUrl(), externalUrl)) w.setEditedAt(now());
         w.setTitle(r.title().trim()); w.setDescription(r.description()); w.setDomain(e);

@@ -266,6 +266,24 @@ describe('切換議題時的非同步操作歸屬', () => {
     expect(router.currentRoute.value.path).toBe('/thinking')
   })
 
+  it('刪除成功不再讀取原議題、內文、素材與作品關聯，其他議題快取仍保留', async () => {
+    const { wrapper, client, router } = await render()
+    // 讓更多內容也有活躍查詢，覆蓋刪除後所有可能回傳 404 的讀取。
+    await wrapper.findAll('button').find(button => button.text().includes('更多內容'))!.trigger('click')
+    await flushPromises()
+    const calls = [api.get, api.content, api.materials, api.works].map(fn => fn.mock.calls.length)
+    client.setQueryData(['thinking', 'issue', 8], { ...issue, id: 8 })
+    api.delete.mockImplementationOnce(async () => {
+      for (const fn of [api.get, api.content, api.materials, api.works]) fn.mockRejectedValue(new Error('找不到資料'))
+    })
+    await wrapper.get('.delete-issue').trigger('click'); await flushPromises()
+    expect(router.currentRoute.value.path).toBe('/thinking')
+    expect([api.get, api.content, api.materials, api.works].map(fn => fn.mock.calls.length)).toEqual(calls)
+    for (const type of ['issue', 'content', 'materials', 'works']) expect(client.getQueryData(['thinking', type, 7])).toBeUndefined()
+    expect(client.getQueryData(['thinking', 'issue', 8])).toMatchObject({ id: 8 })
+    expect(api.error).not.toHaveBeenCalled()
+  })
+
   it('等待作品來源時切頁，只解除原議題的關聯並刷新原議題快取', async () => {
     const reading = deferred<{ version: number; items: { id: number; issueId: number }[] }>()
     api.sources.mockReturnValueOnce(reading.promise)

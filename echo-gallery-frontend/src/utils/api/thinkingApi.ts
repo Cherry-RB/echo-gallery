@@ -13,6 +13,10 @@ export const thinkingApi = {
     id == null ? request.post<never, ThinkingDomain>(root + '/domains', data)
       : request.patch<never, ThinkingDomain>(root + '/domains/' + id, data),
   deleteDomain: (id: number, expectedVersion: number) => request.delete(root + '/domains/' + id, { params: { expectedVersion } }),
+  archiveDomain: (id: number, archived: boolean, expectedVersion: number) =>
+    request.put<never, ThinkingDomain>(root + '/domains/' + id + '/archive', { archived, expectedVersion }),
+  orderDomains: (domains: { id: number; expectedVersion: number }[]) =>
+    request.put<never, ThinkingDomain[]>(root + '/domains/order', { domains }),
   list: (params: ThinkingFilters = {}) => request.get<never, ThinkingPage>(root + '/issues', { params }),
   get: (id: number) => request.get<never, ThinkingIssue>(issuePath(id)),
   create: (data: ThinkingCreate) => request.post<never, ThinkingIssue>(root + '/issues', data),

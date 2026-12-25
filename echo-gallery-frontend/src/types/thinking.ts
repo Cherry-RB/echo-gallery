@@ -7,7 +7,7 @@ export const thinkingStatuses: Record<ThinkingStatus, string> = {
 }
 export interface ThinkingDomain {
   id: number; name: string; description: string; desiredChange: string; themeColor: string
-  version: number; createdAt: string; updatedAt: string
+  version: number; createdAt: string; updatedAt: string; archived: boolean; displayOrder: number
 }
 export interface ThinkingIssue {
   id: number; title: string; description: string; currentFocus: string; nextStep: string; conclusion: string
@@ -25,7 +25,7 @@ export interface ThinkingMaterials { version: number; items: ThinkingMaterial[] 
 export interface ThinkingSavedParts { content?: ThinkingContent; materials?: ThinkingMaterials }
 export interface ThinkingWork { workId: number; title: string; archived: boolean }
 export interface ThinkingFilters {
-  keyword?: string; domainId?: number; unclassified?: boolean; status?: ThinkingStatus | 'ALL'
+  keyword?: string; domainId?: number; unclassified?: boolean; archivedDomains?: boolean; status?: ThinkingStatus | 'ALL'
   sort?: 'updated' | 'created' | 'latest'; page?: number; size?: number
 }
 export interface ThinkingCreate {

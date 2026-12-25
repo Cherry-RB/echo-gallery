@@ -43,13 +43,15 @@ public class ThinkingService {
     private static final Set<String> COLORS = Set.of("LEAF", "LAKE", "AMBER", "LAVENDER", "CORAL", "MIST");
 
     public List<ThinkingResponses.Domain> domains() {
-        return domains.findByUserIdOrderByNameAscIdAsc(owner()).stream().map(this::domainView).toList();
+        return domains.findByUserIdOrderByDisplayOrderAscIdAsc(owner()).stream().map(this::domainView).toList();
     }
 
     @Transactional
     public ThinkingResponses.Domain createDomain(ThinkingRequests.DomainSave request) {
         var domain = new ThinkingDomain();
         domain.setUser(locks.lockOwner(owner()));
+        domain.setDisplayOrder(domains.findByUserIdOrderByDisplayOrderAscIdAsc(owner()).stream()
+                .mapToInt(ThinkingDomain::getDisplayOrder).max().orElse(0) + 1);
         domain.setCreatedAt(now());
         applyDomain(domain, request);
         return domainView(domains.saveAndFlush(domain));
@@ -82,14 +84,44 @@ public class ThinkingService {
         domains.flush();
     }
 
-    public PageResponse<ThinkingResponses.Issue> list(String keyword, Long domainId, boolean unclassified,
+    @Transactional
+    public ThinkingResponses.Domain archiveDomain(Long id, ThinkingRequests.DomainArchive request) {
+        lock();
+        var domain = domain(id);
+        version(domain.getVersion(), request.expectedVersion());
+        domain.setArchived(request.archived());
+        domain.setUpdatedAt(now());
+        domains.flush();
+        return domainView(domain);
+    }
+
+    @Transactional
+    public List<ThinkingResponses.Domain> orderDomains(ThinkingRequests.DomainOrder request) {
+        lock();
+        var current = domains.findByUserIdOrderByDisplayOrderAscIdAsc(owner());
+        var byId = current.stream().collect(Collectors.toMap(ThinkingDomain::getId, d -> d));
+        var ids = request.domains().stream().map(ThinkingRequests.DomainPosition::id).toList();
+        if (ids.size() != current.size() || new HashSet<>(ids).size() != ids.size() || !byId.keySet().equals(new HashSet<>(ids))) {
+            throw conflict("領域清單已變更，請重新載入後排序");
+        }
+        for (var position : request.domains()) version(byId.get(position.id()).getVersion(), position.expectedVersion());
+        for (int index = 0; index < request.domains().size(); index++) byId.get(ids.get(index)).setDisplayOrder(index + 1);
+        domains.flush();
+        return domains();
+    }
+
+    public PageResponse<ThinkingResponses.Issue> list(String keyword, Long domainId, boolean unclassified, boolean archivedDomains,
             String status, String sort, int page, int size) {
         if (domainId != null && unclassified) throw bad("領域與未分類不可同時選擇");
+        if (unclassified && archivedDomains) throw bad("已封存領域與未分類不可同時選擇");
         if (domainId != null) domain(domainId);
         ThinkingStatus selected = status == null || status.isBlank() || "ALL".equals(status) ? null : status(status);
         Specification<ThinkingIssue> spec = (root, query, cb) -> {
             var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.equal(root.get("user").get("id"), owner()));
+            var domain = root.join("domain", jakarta.persistence.criteria.JoinType.LEFT);
+            predicates.add(archivedDomains ? cb.isTrue(domain.get("archived"))
+                    : cb.or(cb.isNull(domain.get("id")), cb.isFalse(domain.get("archived"))));
             if (domainId != null) predicates.add(cb.equal(root.get("domain").get("id"), domainId));
             if (unclassified) predicates.add(cb.isNull(root.get("domain")));
             if (selected != null) predicates.add(cb.equal(root.get("status"), selected));
@@ -135,7 +167,7 @@ public class ThinkingService {
         var issue = new ThinkingIssue();
         issue.setUser(user);
         issue.setTitle(text(request.title(), 255, true).strip());
-        issue.setDomain(request.domainId() == null ? null : domain(request.domainId()));
+        issue.setDomain(request.domainId() == null ? null : assignableDomain(request.domainId(), null));
         issue.setDescription(text(request.description(), INFO_LIMIT, false));
         issue.setCurrentFocus(text(request.currentFocus(), INFO_LIMIT, false));
         issue.setNextStep(text(request.nextStep(), INFO_LIMIT, false));
@@ -163,7 +195,7 @@ public class ThinkingService {
         if (patch.has("nextStep")) issue.setNextStep(text(string(patch, "nextStep"), INFO_LIMIT, false));
         if (patch.has("conclusion")) issue.setConclusion(text(string(patch, "conclusion"), INFO_LIMIT, false));
         if (patch.has("status")) issue.setStatus(status(string(patch, "status")));
-        if (patch.has("domainId")) issue.setDomain(patch.get("domainId").isNull() ? null : domain(number(patch, "domainId")));
+        if (patch.has("domainId")) issue.setDomain(patch.get("domainId").isNull() ? null : assignableDomain(number(patch, "domainId"), issue.getDomain()));
         issue.setInfoVersion(issue.getInfoVersion() + 1);
         touch(issue);
         issues.flush();
@@ -328,7 +360,7 @@ public class ThinkingService {
 
     private ThinkingResponses.Domain domainView(ThinkingDomain d) {
         return new ThinkingResponses.Domain(d.getId(), d.getName(), d.getDescription(), d.getDesiredChange(),
-                d.getThemeColor(), d.getVersion(), d.getCreatedAt(), d.getUpdatedAt());
+                d.getThemeColor(), d.getVersion(), d.getCreatedAt(), d.getUpdatedAt(), d.isArchived(), d.getDisplayOrder());
     }
     private ThinkingResponses.Content contentView(ThinkingIssue i) {
         return new ThinkingResponses.Content(i.getHistoryText(), i.getLatestText(), i.getLatestCreatedAt(),
@@ -338,6 +370,13 @@ public class ThinkingService {
         return new ThinkingResponses.Material(m.getId(), m.getUrl(), m.getLabel(), m.getNote(), m.getCreatedAt(), m.getUpdatedAt());
     }
     private ThinkingDomain domain(Long id) { return domains.findByIdAndUserId(id, owner()).orElseThrow(this::missing); }
+    private ThinkingDomain assignableDomain(Long id, ThinkingDomain current) {
+        var selected = domain(id);
+        if (selected.isArchived() && (current == null || !current.getId().equals(id))) {
+            throw conflict("領域已封存，請先還原或選擇其他領域");
+        }
+        return selected;
+    }
     private ThinkingIssue issue(Long id) { return issues.findByIdAndUserId(id, owner()).orElseThrow(this::missing); }
     private Long owner() {
         var id = SecurityUtil.getCurrentUserId();

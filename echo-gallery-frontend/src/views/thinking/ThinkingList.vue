@@ -19,7 +19,7 @@ import ThinkingEditDialog from '../../components/thinking/ThinkingEditDialog.vue
 import ThinkingRecordDialog from '../../components/thinking/ThinkingRecordDialog.vue'
 import ThinkingDomainManager from '../../components/thinking/ThinkingDomainManager.vue'
 import { thinkingApi } from '../../utils/api/thinkingApi'
-import { refreshThinking } from '../../utils/thinkingQueries'
+import { refreshThinking, removeThinkingIssueQueries } from '../../utils/thinkingQueries'
 import { captureAuthSession } from '../../utils/authSession'
 import { thinkingStatuses, type ThinkingDomain, type ThinkingIssue, type ThinkingStatus } from '../../types/thinking'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
@@ -34,20 +34,24 @@ const captureOperation = () => {
 const keywordDraft = ref(String(route.query.q ?? ''))
 watch(() => route.query.q, value => { keywordDraft.value = String(value ?? '') })
 const domainValue = computed(() => String(route.query.domain ?? 'all'))
+const archivedDomains = computed(() => domainValue.value === 'archived')
+const archivedDomainId = computed(() => archivedDomains.value && /^[1-9]\d*$/.test(String(route.query.archivedDomain)) ? Number(route.query.archivedDomain) : undefined)
 const statusValue = computed<ThinkingStatus | 'ALL'>(() => Object.hasOwn(thinkingStatuses, String(route.query.status)) ? String(route.query.status) as ThinkingStatus : 'ALL')
 const sortValue = computed<'updated' | 'created' | 'latest'>(() => ['created', 'latest'].includes(String(route.query.sort)) ? String(route.query.sort) as 'created' | 'latest' : 'updated')
 const hasFilters = computed(() => Boolean(String(route.query.q ?? '').trim()) || statusValue.value !== 'ALL')
-const clearFilters = () => router.replace({ query: { domain: route.query.domain, sort: route.query.sort } })
+const clearFilters = () => router.replace({ query: { domain: route.query.domain, archivedDomain: route.query.archivedDomain, sort: route.query.sort } })
 const page = computed(() => Math.max(0, Number.parseInt(String(route.query.page ?? '0'), 10) || 0))
 const params = computed(() => ({
-  keyword: String(route.query.q ?? ''), domainId: /^[1-9]\d*$/.test(domainValue.value) ? Number(domainValue.value) : undefined,
-  unclassified: domainValue.value === 'unclassified', status: statusValue.value, sort: sortValue.value, page: page.value, size: 20,
+  keyword: String(route.query.q ?? ''), domainId: archivedDomainId.value ?? (/^[1-9]\d*$/.test(domainValue.value) ? Number(domainValue.value) : undefined),
+  unclassified: domainValue.value === 'unclassified', archivedDomains: archivedDomains.value, status: statusValue.value, sort: sortValue.value, page: page.value, size: 20,
 }))
 const issues = useQuery({
   queryKey: computed(() => ['thinking', 'issues', params.value]), queryFn: () => thinkingApi.list(params.value),
   refetchOnWindowFocus: false, refetchOnReconnect: false,
 })
 const domains = useQuery({ queryKey: ['thinking', 'domains'], queryFn: thinkingApi.domains })
+const activeDomains = computed(() => (domains.data.value ?? []).filter(domain => !domain.archived))
+const archivedDomainOptions = computed(() => (domains.data.value ?? []).filter(domain => domain.archived))
 const selectedDomain = computed(() => domains.data.value?.find(domain => domain.id === params.value.domainId))
 const hasDomainContext = computed(() => Boolean(selectedDomain.value?.description.trim() || selectedDomain.value?.desiredChange.trim()))
 const directionExpanded = computed(() => selectedDomain.value != null && !collapsedDirections.has(selectedDomain.value.id))
@@ -65,15 +69,15 @@ const toggleDirection = (domainId: number) => {
 }
 const showAllDomains = ref(false)
 const visibleDomains = computed(() => {
-  const all = domains.data.value ?? []
+  const all = activeDomains.value
   if (showAllDomains.value) return all
   const visible = all.slice(0, 4)
-  if (selectedDomain.value && !visible.includes(selectedDomain.value)) visible.push(selectedDomain.value)
+  if (selectedDomain.value && !selectedDomain.value.archived && !visible.includes(selectedDomain.value)) visible.push(selectedDomain.value)
   return visible
 })
 const domainLocation = (domain?: string) => ({
   path: '/thinking',
-  query: { ...route.query, domain, page: undefined },
+  query: { ...route.query, domain, archivedDomain: undefined, page: undefined },
 })
 watch(() => [issues.data.value?.totalPages, page.value] as const, ([totalPages, currentPage]) => {
   if (totalPages == null || currentPage < Math.max(1, totalPages)) return
@@ -81,6 +85,12 @@ watch(() => [issues.data.value?.totalPages, page.value] as const, ([totalPages, 
 })
 const setQuery = (key: string, value: string) => router.replace({ query: { ...route.query, [key]: value || undefined, page: undefined } })
 const editVisible = ref(false), recordId = ref<number>(), domainManager = ref(false), editingId = ref<number>()
+watch(() => [selectedDomain.value?.archived, domainValue.value, domainManager.value], () => {
+  // 舊書籤仍可開啟已封存領域；管理彈窗內的狀態變更由該流程同步網址。
+  if (selectedDomain.value?.archived && !archivedDomains.value && !domainManager.value) {
+    void router.replace({ query: { ...route.query, domain: 'archived', archivedDomain: String(selectedDomain.value.id), page: undefined } })
+  }
+}, { immediate: true })
 const domainToEdit = ref<ThinkingDomain>()
 const openDomainManager = (domain?: ThinkingDomain) => {
   domainToEdit.value = domain
@@ -115,6 +125,8 @@ const remove = async (issue: ThinkingIssue) => {
     if (!session()) return
     await thinkingApi.delete(savedId, expectedVersion)
     if (!session()) return
+    await removeThinkingIssueQueries(client, savedId, session)
+    if (!session()) return
     await Promise.all([client.invalidateQueries({ queryKey: ['thinking'] }), client.invalidateQueries({ queryKey: ['works'] }), client.invalidateQueries({ queryKey: ['overview'] })])
   } catch (e) { if (isCurrent()) ElMessage.error(apiErrorMessage(e, '刪除失敗，請重新載入後核對。')) }
   finally { pendingDeletes.delete(savedId) }
@@ -135,30 +147,48 @@ const remove = async (issue: ThinkingIssue) => {
         {{ domain.name }}
       </RouterLink>
       <RouterLink :to="domainLocation('unclassified')" :aria-current="params.unclassified ? 'page' : undefined">未分類</RouterLink>
-      <el-button v-if="(domains.data.value?.length ?? 0) > 4" text :aria-expanded="showAllDomains" @click="showAllDomains = !showAllDomains">
+      <RouterLink :to="domainLocation('archived')" :aria-current="archivedDomains ? 'page' : undefined">已封存</RouterLink>
+      <el-button v-if="activeDomains.length > 4" text :aria-expanded="showAllDomains" @click="showAllDomains = !showAllDomains">
         {{ showAllDomains ? '收起領域' : '顯示所有領域' }}
       </el-button>
       <el-button v-if="domains.isError.value" link type="primary" @click="domains.refetch()">重試載入領域</el-button>
     </nav>
     <div class="thinking-workspace app-workspace app-workspace--edge-to-edge app-stack">
+      <div v-if="archivedDomains" class="thinking-archive-filter">
+        <el-select :model-value="archivedDomainId" clearable placeholder="所有已封存領域" aria-label="選擇已封存領域" @change="setQuery('archivedDomain', $event == null ? '' : String($event))">
+          <el-option v-for="domain in archivedDomainOptions" :key="domain.id" :value="domain.id" :label="domain.name" />
+        </el-select>
+        <span>這些議題所屬的領域已封存，內容仍保留。</span>
+      </div>
       <section v-if="selectedDomain" class="thinking-direction" aria-label="領域方向">
         <div v-if="hasDomainContext" class="thinking-direction-content app-panel" :class="{ 'has-both': selectedDomain.description.trim() && selectedDomain.desiredChange.trim() }">
-          <div class="thinking-direction-actions">
-            <el-button size="small" link type="primary" :aria-expanded="directionExpanded" :aria-controls="directionContentIds" @click="toggleDirection(selectedDomain.id)">
-              {{ directionExpanded ? '收起' : '展開' }}
-              <el-icon class="thinking-direction-caret" :class="{ 'is-expanded': directionExpanded }" aria-hidden="true"><ArrowDown /></el-icon>
-            </el-button>
-            <el-button size="small" link type="primary" @click="openDomainManager(selectedDomain)">編輯領域</el-button>
-          </div>
           <div v-if="selectedDomain.description.trim()" class="thinking-direction-context">
-            <h2>領域脈絡</h2>
+            <div class="thinking-direction-heading">
+              <h2>領域脈絡</h2>
+              <div v-if="!selectedDomain.desiredChange.trim()" class="thinking-direction-actions">
+                <el-button size="small" link type="primary" :aria-expanded="directionExpanded" :aria-controls="directionContentIds" @click="toggleDirection(selectedDomain.id)">
+                  {{ directionExpanded ? '收起' : '展開' }}
+                  <el-icon class="thinking-direction-caret" :class="{ 'is-expanded': directionExpanded }" aria-hidden="true"><ArrowDown /></el-icon>
+                </el-button>
+                <el-button size="small" link type="primary" @click="openDomainManager(selectedDomain)">編輯領域</el-button>
+              </div>
+            </div>
             <div v-show="directionExpanded" :id="'domain-context-' + selectedDomain.id" class="thinking-direction-copy">
               <ExpandableText v-if="directionExpanded" :content="selectedDomain.description" :lines="5" />
             </div>
           </div>
           <span v-if="selectedDomain.description.trim() && selectedDomain.desiredChange.trim()" class="thinking-direction-arrow" aria-hidden="true">→</span>
           <div v-if="selectedDomain.desiredChange.trim()" class="thinking-direction-outcome">
-            <h2>期待的改變</h2>
+            <div class="thinking-direction-heading">
+              <h2>期待的改變</h2>
+              <div class="thinking-direction-actions">
+                <el-button size="small" link type="primary" :aria-expanded="directionExpanded" :aria-controls="directionContentIds" @click="toggleDirection(selectedDomain.id)">
+                  {{ directionExpanded ? '收起' : '展開' }}
+                  <el-icon class="thinking-direction-caret" :class="{ 'is-expanded': directionExpanded }" aria-hidden="true"><ArrowDown /></el-icon>
+                </el-button>
+                <el-button size="small" link type="primary" @click="openDomainManager(selectedDomain)">編輯領域</el-button>
+              </div>
+            </div>
             <div v-show="directionExpanded" :id="'domain-outcome-' + selectedDomain.id" class="thinking-direction-copy">
               <ExpandableText v-if="directionExpanded" :content="selectedDomain.desiredChange" :lines="5" />
             </div>
@@ -187,8 +217,9 @@ const remove = async (issue: ThinkingIssue) => {
       <div v-else-if="issues.data.value?.content.length" class="thinking-grid">
         <ThinkingIssueCard v-for="issue in issues.data.value.content" :key="issue.id" :issue="issue" @open="open" @record="recordId = $event" @edit="openEdit" @status="changeStatus" @delete="remove" />
       </div>
-      <AppEmptyState v-else :description="hasFilters ? '沒有符合條件的議題，試著調整搜尋或篩選。' : '從一件關心的事開始。先留下一個標題，不必急著分類或想好下一步。'">
+      <AppEmptyState v-else :description="hasFilters ? '沒有符合條件的議題，試著調整搜尋或篩選。' : archivedDomains ? '目前沒有這個範圍的已封存領域議題。' : '從一件關心的事開始。先留下一個標題，不必急著分類或想好下一步。'">
         <el-button v-if="hasFilters" @click="clearFilters">清除篩選</el-button>
+        <el-button v-else-if="archivedDomains" @click="openDomainManager()">管理領域</el-button>
         <el-button v-else type="primary" @click="openCreate">＋新增議題</el-button>
       </AppEmptyState>
       <el-pagination v-if="(issues.data.value?.totalPages ?? 0) > 1" class="app-list-pagination" layout="total, prev, pager, next"
@@ -197,32 +228,33 @@ const remove = async (issue: ThinkingIssue) => {
     </div>
     <DetailBackToTop />
     <ThinkingEditDialog v-if="editVisible" v-model="editVisible" :mode="editMode" :issue-id="editingId"
-      :initial-domain-id="params.domainId" @saved="saved" />
+      :initial-domain-id="archivedDomains ? undefined : params.domainId" @saved="saved" />
     <ThinkingRecordDialog v-if="recordId != null" :model-value="true" :issue-id="recordId" @update:model-value="recordId = undefined" />
-    <ThinkingDomainManager v-if="domainManager" v-model="domainManager" :initial-domain="domainToEdit" />
+    <ThinkingDomainManager v-if="domainManager" v-model="domainManager" :initial-domain="domainToEdit" :initial-archived="archivedDomains" />
   </section>
 </template>
 <style scoped>
 .thinking-workspace { min-width: 0; }
+.thinking-archive-filter { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); color: var(--el-text-color-secondary); font-size: var(--type-secondary); }
+.thinking-archive-filter .el-select { width: min(280px, 100%); }
 .thinking-domains { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-md); }
 .thinking-domains a { padding: var(--space-xs) var(--space-sm); max-width: 100%; overflow-wrap: anywhere; color: var(--el-text-color-regular); background: var(--el-bg-color); text-decoration: none; border: 1px solid var(--el-border-color); border-radius: var(--radius-sm); font-size: var(--type-ui); line-height: var(--leading-ui); }
 .thinking-domains a:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
 .thinking-domains a[aria-current] { color: var(--el-color-white); background: var(--el-color-primary); border-color: var(--el-color-primary); }
 .thinking-direction { min-width: 0; overflow-wrap: anywhere; }
-.thinking-direction-content { display: grid; padding: var(--space-md); gap: var(--space-xs) var(--space-md); align-items: start; grid-template-columns: minmax(0, 1fr) auto; }
-.thinking-direction-content.has-both { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto; }
-.thinking-direction-content h2 { margin: 0; font-size: var(--type-card-title); font-weight: var(--weight-regular); color: var(--el-text-color-secondary); }
+.thinking-direction-content { display: grid; padding: var(--space-md); gap: var(--space-xs) var(--space-md); align-items: start; grid-template-columns: minmax(0, 1fr); }
+.thinking-direction-content.has-both { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+.thinking-direction-content h2 { margin: 0; font-size: var(--type-card-title); font-weight: var(--weight-semibold); color: var(--el-text-color-secondary); }
+.thinking-direction-heading { display: flex; align-items: start; justify-content: space-between; flex-wrap: wrap; gap: var(--space-xs); }
 .thinking-direction-copy { margin-top: var(--space-xs); }
 .thinking-direction-copy :deep(.expandable-content) { color: var(--el-text-color-primary); }
-.thinking-direction-context, .thinking-direction-outcome { min-width: 0; grid-area: 1 / 1; }
-.thinking-direction-content.has-both .thinking-direction-arrow { grid-area: 1 / 2; }
-.thinking-direction-content.has-both .thinking-direction-outcome { grid-area: 1 / 3; }
-.thinking-direction-actions { grid-column: -2; grid-row: 1; justify-self: end; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); }
+.thinking-direction-context, .thinking-direction-outcome { min-width: 0; }
+.thinking-direction-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-xs); margin-inline-start: auto; }
 .thinking-direction-actions > :deep(.el-button) { margin-left: 0; }
 .thinking-direction-caret { margin-inline-start: var(--space-2xs); }
 .thinking-direction-caret.is-expanded { transform: rotate(180deg); }
 .thinking-direction-outcome h2, .thinking-direction-arrow { color: var(--el-color-primary); }
-.thinking-direction-arrow { font-size: var(--type-section-title); }
+.thinking-direction-arrow { font-size: var(--type-section-title); font-weight: var(--weight-semibold); }
 .thinking-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 180px) minmax(120px, 180px) auto; gap: var(--space-sm); align-items: center; }
 .thinking-result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); color: var(--el-text-color-secondary); font-size: var(--type-secondary); }
 .thinking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
@@ -230,7 +262,7 @@ const remove = async (issue: ThinkingIssue) => {
 @media (max-width: 760px) {
   .thinking-grid { grid-template-columns: minmax(0, 1fr); }
   .thinking-direction-content.has-both { display: flex; flex-direction: column; gap: var(--space-xs); }
-  .thinking-direction-content.has-both .thinking-direction-actions { align-self: end; }
+  .thinking-direction-content.has-both .thinking-direction-context, .thinking-direction-content.has-both .thinking-direction-outcome { display: block; width: 100%; }
   .thinking-direction-arrow { transform: rotate(90deg); }
   .thinking-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .thinking-list :deep(.app-page-actions) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
