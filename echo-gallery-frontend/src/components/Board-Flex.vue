@@ -2,7 +2,8 @@
 defineOptions({
   name: 'BoardFlex'
 })
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { useInfiniteFeed } from '../composables/useInfiniteFeed'
 import CardItem from './CardItem.vue'
 import type { CardDto } from '../types/card.ts';
 import type { ViewMode } from '../types/card.ts';
@@ -51,7 +52,8 @@ const {
     hasNextPage,        // 判斷後面還有沒有資料
     isFetchingNextPage, // 正在載入下一頁時狀態為 true
     isLoading,          // 初次載入資料時為 true
-    error
+    error,
+    isFetching,
 } = useInfiniteQuery({
     queryKey: computed(() => ["cards", props.boardType, normalizedFilters.value, props.boardType === 'random' ? randomSeed.value : '']), // 給這個快取一個名字
     initialPageParam: { pageNumber: 1 } as BoardPageParam,
@@ -124,39 +126,15 @@ function handleOpenDetail(card: CardDto) {
   }
 }
 
-// 無限推播觸發載入新內容
-const loadMore = () => {
-    // 如果正在抓資料，或者已經確定沒有下一頁了，就直接結束，不重複觸發
-    if (isFetchingNextPage.value || !hasNextPage.value) return
-
-    // 呼叫 TanStack Query 內建函式去抓下一頁
-    fetchNextPage()
-}
-
 const viewMode = ref<ViewMode>("text");
-
-// 新增這兩行，用來綁定底部觸發點與觀測器
 const triggerRef = ref<HTMLElement | null>(null)
-let observer: IntersectionObserver | null = null
-
-onMounted(() => {
-
-    // 新增：建立交叉觀測器，當滾動到底部 triggerRef 時觸發 loadMore
-    observer = new IntersectionObserver((entries) => {
-        if (entries[0].isIntersecting) {
-            loadMore()
-        }
-    }, { rootMargin: '200px' }) // 提早 200px 載入，體驗更流暢
-})
-
-// 不管 triggerRef 何時出現／消失，都能正確跟上
-watch(triggerRef, (newEl, oldEl) => {
-    if (oldEl && observer) observer.unobserve(oldEl)
-    if (newEl && observer) observer.observe(newEl)
-})
-
-onUnmounted(() => {
-    observer?.disconnect()
+const { loadMore } = useInfiniteFeed({
+  trigger: triggerRef,
+  hasNextPage,
+  fetching: isFetching,
+  error,
+  count: computed(() => cardList.value.length),
+  fetchNextPage,
 })
 
 </script>
@@ -182,7 +160,7 @@ onUnmounted(() => {
         載入中...
       </div>
 
-      <div v-else-if="error" class="board-state">
+      <div v-else-if="error && cardList.length === 0" class="board-state">
         載入失敗，請稍後再試
       </div>
 
@@ -206,7 +184,11 @@ onUnmounted(() => {
         </masonry-wall>
       </div>
       <!-- 載入中提示 -->
-      <div ref="triggerRef" class="loading-trigger">
+      <div ref="triggerRef" class="loading-trigger" aria-live="polite">
+          <el-button v-if="cardList.length > 0 && hasNextPage" :loading="isFetching" @click="loadMore">
+            {{ error ? '重試載入' : '載入更多' }}
+          </el-button>
+          <span v-if="error && cardList.length > 0" class="loading-text">後續卡片載入失敗，已載入的卡片仍可閱讀。</span>
           <p v-if="isLoading" class="loading-text">正在載入卡片…</p>
           <p v-else-if="isFetchingNextPage" class="loading-text">正在載入更多卡片…</p>
           <p v-else-if="!hasNextPage && cardList.length > 0" class="loading-text">目前列表的卡片已全部載入。</p>
@@ -259,7 +241,10 @@ onUnmounted(() => {
 /* 🌟 新增：底部觀測點置中樣式 */
 .loading-trigger {
     width: 100%;
+    min-height: 1px;
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     justify-content: center;
 }
 
