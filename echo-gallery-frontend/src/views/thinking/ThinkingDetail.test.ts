@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ThinkingDetail from './ThinkingDetail.vue'
 import type { ThinkingContent, ThinkingIssue, ThinkingMaterials } from '../../types/thinking'
 import { invalidateAuthSession } from '../../utils/authSession'
+import { thinkingListState } from '../../utils/thinkingListState'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), domains: vi.fn(), content: vi.fn(), materials: vi.fn(), works: vi.fn(),
   editContent: vi.fn(), saveMaterial: vi.fn(), deleteMaterial: vi.fn(), confirm: vi.fn(),
@@ -67,15 +68,19 @@ function statusSelect(wrapper: ReturnType<typeof mount>) {
 
 describe('議題閱讀與收合', () => {
   it('從詳情改名時不讀取額外領域選項，僅送出標題與版本', async () => {
-    const { wrapper } = await render()
+    const { wrapper, client } = await render()
+    const state = thinkingListState(client)
+    state.returning = { path: '/thinking?page=2', scrollTop: 450, keywordDraft: '', updated: false }
     api.domains.mockClear()
     await wrapper.get('[aria-label="編輯議題標題"]').trigger('click'); await flushPromises()
     expect(wrapper.find('.dialog [aria-label="議題領域"]').exists()).toBe(false)
     expect(api.domains).not.toHaveBeenCalled()
     await wrapper.get('.dialog input').setValue('新的議題標題')
+    expect(state.returning.updated).toBe(false)
     api.info.mockResolvedValue({ ...issue, title: '新的議題標題', infoVersion: 2, rowVersion: 2 })
     await wrapper.get('.dialog footer button:last-child').trigger('click'); await flushPromises()
     expect(api.info).toHaveBeenCalledExactlyOnceWith(7, { title: '新的議題標題', expectedInfoVersion: 1 })
+    expect(state.returning.updated).toBe(true)
   })
 
   it('歷史收合時仍可直接開啟編輯，收合狀態維持不變', async () => {

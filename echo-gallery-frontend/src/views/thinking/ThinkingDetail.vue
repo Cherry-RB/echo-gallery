@@ -17,6 +17,7 @@ import { workApi } from '../../utils/api/workApi'
 import { workUseTarget } from '../../utils/workFlow'
 import { publishThinkingParts, refreshThinking, removeThinkingIssueQueries } from '../../utils/thinkingQueries'
 import { captureAuthSession } from '../../utils/authSession'
+import { markThinkingListUpdated } from '../../utils/thinkingListState'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
 import { formatDate } from '../../utils/formatDate'
 import { thinkingStatuses, type ThinkingEditMode, type ThinkingMaterial, type ThinkingSavedParts, type ThinkingStatus } from '../../types/thinking'
@@ -49,6 +50,7 @@ const captureOperation = () => {
   return { savedId, session, isCurrent: () => active && page === pageGeneration && savedId === id.value && session() }
 }
 const synchronize = async (parts?: ThinkingSavedParts, session = captureAuthSession(), savedId = id.value) => {
+  if (parts && session()) markThinkingListUpdated(client)
   // 已切頁的操作仍更新原議題快取，不占用新頁面的刷新序號或提示狀態。
   const ticket = active && savedId === id.value ? ++refreshTicket : undefined
   const canUpdatePage = () => active && savedId === id.value && ticket !== undefined && ticket === refreshTicket && session()
@@ -81,7 +83,11 @@ const setInfo = async (patch: { status?: ThinkingStatus; domainId?: number | nul
   const { savedId, session, isCurrent } = captureOperation()
   const expectedInfoVersion = issue.data.value.infoVersion
   settingBusy.value = true
-  try { await refreshThinking(client, savedId, await thinkingApi.info(savedId, { ...patch, expectedInfoVersion }), session) }
+  try {
+    const saved = await thinkingApi.info(savedId, { ...patch, expectedInfoVersion })
+    if (session()) markThinkingListUpdated(client)
+    await refreshThinking(client, savedId, saved, session)
+  }
   catch (e) { if (isCurrent()) ElMessage.error(apiErrorMessage(e, '設定未儲存，請重新載入後核對。')) }
   finally { if (isCurrent()) settingBusy.value = false }
 }
@@ -135,10 +141,11 @@ const command = async (value: string) => {
     if (!session()) return
     await thinkingApi.delete(savedId, expectedVersion)
     if (!session()) return
+    markThinkingListUpdated(client)
     await removeThinkingIssueQueries(client, savedId, session)
     if (!session()) return
     await Promise.all([client.invalidateQueries({ queryKey: ['thinking'] }), client.invalidateQueries({ queryKey: ['works'] }), client.invalidateQueries({ queryKey: ['overview'] })])
-    if (isCurrent()) void router.push('/thinking')
+    if (isCurrent()) goBack()
   } catch (e) { if (isCurrent()) ElMessage.error(apiErrorMessage(e, '刪除失敗，請重新載入後核對。')) }
   finally { if (isCurrent()) deleting.value = false }
 }
@@ -317,8 +324,8 @@ const command = async (value: string) => {
         </aside>
       </div>
     <DetailBackToTop v-if="validId && issue.data.value && !issue.isError.value" />
-    <ThinkingRecordDialog v-if="recordVisible" v-model="recordVisible" :issue-id="id" />
-    <ThinkingEditDialog v-if="editVisible" v-model="editVisible" :mode="editMode" :issue-id="id" :material="editingMaterial" @saved-parts="synchronize($event)" />
+    <ThinkingRecordDialog v-if="recordVisible" v-model="recordVisible" :issue-id="id" @saved="markThinkingListUpdated(client)" />
+    <ThinkingEditDialog v-if="editVisible" v-model="editVisible" :mode="editMode" :issue-id="id" :material="editingMaterial" @saved="markThinkingListUpdated(client)" @saved-parts="synchronize($event)" />
   </DetailShell>
 </template>
 <style scoped>

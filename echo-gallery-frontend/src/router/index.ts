@@ -169,6 +169,7 @@ const router = createRouter({
     routes,
     // 關鍵自動回滾機制：只要改這裡就好！
     scrollBehavior(to, from, savedPosition) {
+        if (to.name === 'ThinkingList' && from.name === 'ThinkingDetail') return false
         if (savedPosition) {
           // 當使用者點擊「瀏覽器返回」或 router.back() 時，savedPosition 會自動帶出當年的坐標 { top: xxx, left: xxx }
           return new Promise((resolve) => {

@@ -1,12 +1,6 @@
-<script lang="ts">
-import { reactive } from 'vue'
-
-const collapsedDirections = reactive(new Set<number>())
-</script>
-
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { ArrowDown, Search } from '@element-plus/icons-vue'
@@ -23,15 +17,34 @@ import { refreshThinking, removeThinkingIssueQueries } from '../../utils/thinkin
 import { captureAuthSession } from '../../utils/authSession'
 import { thinkingStatuses, type ThinkingDomain, type ThinkingIssue, type ThinkingStatus } from '../../types/thinking'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
+import { thinkingListState } from '../../utils/thinkingListState'
 
 const route = useRoute(), router = useRouter(), client = useQueryClient()
+const listState = thinkingListState(client)
+const collapsedDirections = listState.collapsedDirections
+const returning = listState.returning?.path === route.fullPath ? { ...listState.returning } : undefined
+listState.returning = undefined
+const ready = ref(!returning?.updated)
+const resultsElement = ref<HTMLElement>()
+onMounted(async () => {
+  if (!returning) window.scrollTo({ top: 0 })
+  if (returning?.updated) {
+    await router.replace({ query: { ...route.query, page: undefined } })
+    ready.value = true
+  }
+})
+onBeforeRouteLeave((to, from) => {
+  if (/^\/thinking\/[1-9]\d*$/.test(to.path)) {
+    listState.returning = { path: from.fullPath, scrollTop: window.scrollY, keywordDraft: keywordDraft.value, updated: false }
+  }
+})
 let active = true
 onBeforeUnmount(() => { active = false })
 const captureOperation = () => {
   const path = route.fullPath, session = captureAuthSession()
   return { session, isCurrent: () => active && path === route.fullPath && session() }
 }
-const keywordDraft = ref(String(route.query.q ?? ''))
+const keywordDraft = ref(returning?.keywordDraft ?? String(route.query.q ?? ''))
 watch(() => route.query.q, value => { keywordDraft.value = String(value ?? '') })
 const domainValue = computed(() => String(route.query.domain ?? 'all'))
 const archivedDomains = computed(() => domainValue.value === 'archived')
@@ -46,10 +59,20 @@ const params = computed(() => ({
   unclassified: domainValue.value === 'unclassified', archivedDomains: archivedDomains.value, status: statusValue.value, sort: sortValue.value, page: page.value, size: 20,
 }))
 const issues = useQuery({
+  enabled: ready,
   queryKey: computed(() => ['thinking', 'issues', params.value]), queryFn: () => thinkingApi.list(params.value),
   refetchOnWindowFocus: false, refetchOnReconnect: false,
 })
 const domains = useQuery({ queryKey: ['thinking', 'domains'], queryFn: thinkingApi.domains })
+let restored = !returning
+watch([ready, issues.isPending, issues.isFetching, domains.isPending, domains.isFetching, resultsElement], async () => {
+  if (restored || !ready.value || issues.isPending.value || issues.isFetching.value || domains.isPending.value || domains.isFetching.value || !resultsElement.value) return
+  restored = true
+  await nextTick()
+  if (!active || route.path !== '/thinking' || !listState.session()) return
+  if (returning?.updated) resultsElement.value?.scrollIntoView({ block: 'start' })
+  else window.scrollTo({ top: returning?.scrollTop ?? 0 })
+}, { flush: 'post', immediate: true })
 const activeDomains = computed(() => (domains.data.value ?? []).filter(domain => !domain.archived))
 const archivedDomainOptions = computed(() => (domains.data.value ?? []).filter(domain => domain.archived))
 const selectedDomain = computed(() => domains.data.value?.find(domain => domain.id === params.value.domainId))
@@ -67,7 +90,7 @@ const toggleDirection = (domainId: number) => {
   if (collapsedDirections.has(domainId)) collapsedDirections.delete(domainId)
   else collapsedDirections.add(domainId)
 }
-const showAllDomains = ref(false)
+const showAllDomains = toRef(listState, 'showAllDomains')
 const visibleDomains = computed(() => {
   const all = activeDomains.value
   if (showAllDomains.value) return all
@@ -153,7 +176,7 @@ const remove = async (issue: ThinkingIssue) => {
       </el-button>
       <el-button v-if="domains.isError.value" link type="primary" @click="domains.refetch()">重試載入領域</el-button>
     </nav>
-    <div class="thinking-workspace app-workspace app-workspace--edge-to-edge app-stack">
+    <div ref="resultsElement" class="thinking-workspace app-workspace app-workspace--edge-to-edge app-stack">
       <div v-if="archivedDomains" class="thinking-archive-filter">
         <el-select :model-value="archivedDomainId" clearable placeholder="所有已封存領域" aria-label="選擇已封存領域" @change="setQuery('archivedDomain', $event == null ? '' : String($event))">
           <el-option v-for="domain in archivedDomainOptions" :key="domain.id" :value="domain.id" :label="domain.name" />
