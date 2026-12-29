@@ -79,6 +79,12 @@ const tagSearchQuery = ref('')
 const debouncedTagSearchQuery = ref('')
 let tagSearchDebounceTimer: ReturnType<typeof setTimeout> | undefined
 const appliedFilters = ref<CardSearchParams>({ ...overviewFilters.value, ...toSearchFilters(form) })
+// 標籤搜尋結果會隨關鍵字替換，名稱需獨立保留供草稿與已套用條件使用。
+const knownTagNames = reactive(new Map<number, string>())
+const tagLabel = (id: number) => {
+  const name = knownTagNames.get(id)
+  return name === undefined ? `#${id}` : `#${name}`
+}
 const page = ref(0)
 
 const requestParams = computed<CardSearchParams>(() => ({
@@ -103,8 +109,7 @@ const activeFilterLabels = computed(() => {
   if (filters.id) labels.push(`卡片 ID：${filters.id}`)
   if (filters.title) labels.push(`標題：${filters.title}`)
   if (filters.tagIds?.length) {
-    const names = filters.tagIds.map(id =>
-      tagOptions.value.find(option => option.value === id)?.label ?? `#${id}`)
+    const names = filters.tagIds.map(tagLabel)
     labels.push(`標籤：${names.join(filters.tagMode === 'AND' ? ' ＋ ' : '／')}`)
   }
   if (filters.needsProcessing) labels.push('待整理')
@@ -142,8 +147,11 @@ const tagOptions = computed(() => (tagsData.value?.content ?? []).map((tag) => (
   label: `#${tag.name}`,
   count: tag.cardCount,
 })))
+watch(() => tagsData.value, (data) => {
+  for (const tag of data?.content ?? []) knownTagNames.set(tag.id, tag.name)
+}, { immediate: true })
 const selectedTagOptions = computed(() => form.tagIds.map(id =>
-  tagOptions.value.find(option => option.value === id) ?? { value: id, label: `#${id}`, count: undefined }))
+  ({ value: id, label: tagLabel(id) })))
 const filteredTagOptions = computed(() => tagOptions.value)
 
 const sameValues = <T,>(left: T[] = [], right: T[] = []) =>
