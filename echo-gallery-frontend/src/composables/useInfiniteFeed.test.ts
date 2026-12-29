@@ -18,15 +18,16 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-function renderFeed(options: { initialFetching?: boolean; fail?: boolean; offscreenAfter?: number } = {}) {
+function renderFeed(options: { initialFetching?: boolean; fail?: boolean; offscreenAfter?: number; noGrowth?: boolean; reject?: boolean; trackFetching?: boolean } = {}) {
   const fetching = ref(options.initialFetching ?? false), hasNextPage = ref(true), error = ref<unknown>(null), count = ref(15)
   let attempts = 0
   const fetchNextPage = vi.fn(async () => {
-    fetching.value = true
+    if (options.trackFetching !== false) fetching.value = true
     attempts++
     await Promise.resolve()
+    if (options.reject) { fetching.value = false; throw new Error('請求失敗') }
     if (options.fail) error.value = new Error('網路中斷')
-    else { error.value = null; count.value += 15 }
+    else { error.value = null; if (!options.noGrowth) count.value += 15 }
     fetching.value = false
   })
   let manual!: () => Promise<void>
@@ -54,16 +55,45 @@ describe('收藏列表自動補載', () => {
     expect(feed.fetchNextPage).toHaveBeenCalledTimes(3)
   })
 
-  it('單次最多自動補載五頁，仍可手動繼續；無下一頁時停止', async () => {
-    const feed = renderFeed()
+  it('大畫面需要超過五頁時仍自動續載，直到底部離開預載範圍', async () => {
+    const feed = renderFeed({ offscreenAfter: 8 })
     await vi.advanceTimersByTimeAsync(30)
-    expect(feed.fetchNextPage).toHaveBeenCalledTimes(5)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(8)
+    window.dispatchEvent(new Event('resize'))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(8)
     feed.hasNextPage.value = false
     await feed.manual()
-    expect(feed.fetchNextPage).toHaveBeenCalledTimes(5)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(8)
     feed.hasNextPage.value = true
     await feed.manual()
-    expect(feed.fetchNextPage).toHaveBeenCalledTimes(6)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(9)
+  })
+
+  it('沒有新增資料即停止，即使捲動與縮放也不反覆請求，仍可手動重試', async () => {
+    const feed = renderFeed({ noGrowth: true })
+    await vi.advanceTimersByTimeAsync(20)
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('resize'))
+    await vi.advanceTimersByTimeAsync(20)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(1)
+    await feed.manual()
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(2)
+  })
+
+  it('請求拒絕後停止自動續載，不產生未處理的拒絕', async () => {
+    const feed = renderFeed({ reject: true })
+    await vi.advanceTimersByTimeAsync(20)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(1)
+    await feed.manual()
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(2)
+  })
+
+  it('外部載入狀態尚未更新時，多個觸發仍只送出一個請求', async () => {
+    const feed = renderFeed({ trackFetching: false, offscreenAfter: 1 })
+    await Promise.all([feed.manual(), feed.manual(), feed.manual()])
+    await vi.advanceTimersByTimeAsync(20)
+    expect(feed.fetchNextPage).toHaveBeenCalledTimes(1)
   })
 
   it('失敗後不持續自動重試，使用者仍可重試', async () => {
