@@ -115,7 +115,8 @@ public class ThinkingService {
         if (domainId != null && unclassified) throw bad("領域與未分類不可同時選擇");
         if (unclassified && archivedDomains) throw bad("已封存領域與未分類不可同時選擇");
         if (domainId != null) domain(domainId);
-        ThinkingStatus selected = status == null || status.isBlank() || "ALL".equals(status) ? null : status(status);
+        boolean actionable = "ACTIVE".equals(status);
+        ThinkingStatus selected = status == null || status.isBlank() || "ALL".equals(status) || actionable ? null : status(status);
         Specification<ThinkingIssue> spec = (root, query, cb) -> {
             var predicates = new ArrayList<jakarta.persistence.criteria.Predicate>();
             predicates.add(cb.equal(root.get("user").get("id"), owner()));
@@ -125,6 +126,7 @@ public class ThinkingService {
             if (domainId != null) predicates.add(cb.equal(root.get("domain").get("id"), domainId));
             if (unclassified) predicates.add(cb.isNull(root.get("domain")));
             if (selected != null) predicates.add(cb.equal(root.get("status"), selected));
+            if (actionable) predicates.add(root.get("status").in(ThinkingStatus.INCUBATING, ThinkingStatus.THINKING, ThinkingStatus.TRYING));
             if (keyword != null && !keyword.isBlank()) {
                 String pattern = "%" + keyword.strip().toLowerCase(Locale.ROOT)
                         .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";

@@ -49,7 +49,7 @@ watch(() => route.query.q, value => { keywordDraft.value = String(value ?? '') }
 const domainValue = computed(() => String(route.query.domain ?? 'all'))
 const archivedDomains = computed(() => domainValue.value === 'archived')
 const archivedDomainId = computed(() => archivedDomains.value && /^[1-9]\d*$/.test(String(route.query.archivedDomain)) ? Number(route.query.archivedDomain) : undefined)
-const statusValue = computed<ThinkingStatus | 'ALL'>(() => Object.hasOwn(thinkingStatuses, String(route.query.status)) ? String(route.query.status) as ThinkingStatus : 'ALL')
+const statusValue = computed<ThinkingStatus | 'ALL' | 'ACTIVE'>(() => route.query.status === 'ACTIVE' ? 'ACTIVE' : Object.hasOwn(thinkingStatuses, String(route.query.status)) ? String(route.query.status) as ThinkingStatus : 'ALL')
 const sortValue = computed<'updated' | 'created' | 'latest'>(() => ['created', 'latest'].includes(String(route.query.sort)) ? String(route.query.sort) as 'created' | 'latest' : 'updated')
 const hasFilters = computed(() => Boolean(String(route.query.q ?? '').trim()) || statusValue.value !== 'ALL')
 const clearFilters = () => router.replace({ query: { domain: route.query.domain, archivedDomain: route.query.archivedDomain, sort: route.query.sort } })
@@ -222,7 +222,7 @@ const remove = async (issue: ThinkingIssue) => {
       <form class="thinking-toolbar app-toolbar" role="search" aria-label="搜尋議題" @submit.prevent="setQuery('q', keywordDraft.trim())">
         <el-input v-model="keywordDraft" :prefix-icon="Search" clearable placeholder="搜尋議題…" aria-label="搜尋議題" @clear="setQuery('q', '')" />
         <el-select :model-value="statusValue" aria-label="議題狀態篩選" @change="setQuery('status', String($event))">
-          <el-option label="全部狀態" value="ALL" /><el-option v-for="(label, value) in thinkingStatuses" :key="value" :label="label" :value="value" />
+          <el-option label="全部狀態" value="ALL" /><el-option label="可接續（醞釀、思考、嘗試中）" value="ACTIVE" /><el-option v-for="(label, value) in thinkingStatuses" :key="value" :label="label" :value="value" />
         </el-select>
         <el-select :model-value="sortValue" aria-label="議題排序" @change="setQuery('sort', String($event))">
           <el-option label="最近更新" value="updated" /><el-option label="最近建立" value="created" /><el-option label="最新紀錄" value="latest" />

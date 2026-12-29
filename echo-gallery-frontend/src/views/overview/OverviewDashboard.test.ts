@@ -86,6 +86,8 @@ describe('總覽成果行動入口', () => {
     expect(wrapper.findAll('.current-stat')).toHaveLength(3)
     expect(wrapper.text()).not.toContain('今日回流')
     expect(wrapper.text()).not.toContain('待整理卡片')
+    await wrapper.findAll('.current-stat')[0]!.trigger('click')
+    expect(state.push).toHaveBeenCalledWith('/thinking?status=ACTIVE')
   })
 
   it('沒有試煉與只有未來規劃的展品仍顯示成果摘要，不誤列為目前試煉', async () => {

@@ -27,9 +27,13 @@ public class OverviewService {
 
     public OverviewResponse.OverviewCurrentResponse getCurrentOverview() {
         Long owner = SecurityUtil.getCurrentUserId();
-        Specification<ThinkingIssue> spec = (root, query, cb) -> cb.and(
+        Specification<ThinkingIssue> spec = (root, query, cb) -> {
+            var domain = root.join("domain", jakarta.persistence.criteria.JoinType.LEFT);
+            return cb.and(
                 cb.equal(root.get("user").get("id"), owner),
+                cb.or(cb.isNull(domain.get("id")), cb.isFalse(domain.get("archived"))),
                 root.get("status").in(ThinkingStatus.INCUBATING, ThinkingStatus.THINKING, ThinkingStatus.TRYING));
+        };
         var page = issues.findSummaries(spec, PageRequest.of(0, 6, Sort.by(Sort.Direction.DESC, "updatedAt", "id")));
         return new OverviewResponse.OverviewCurrentResponse(page.getTotalElements(), treasureService.activeCount(),
                 works.countByUserIdAndArchivedFalse(owner),

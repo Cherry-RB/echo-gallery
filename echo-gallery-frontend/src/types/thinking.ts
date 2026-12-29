@@ -25,7 +25,7 @@ export interface ThinkingMaterials { version: number; items: ThinkingMaterial[] 
 export interface ThinkingSavedParts { content?: ThinkingContent; materials?: ThinkingMaterials }
 export interface ThinkingWork { workId: number; title: string; archived: boolean }
 export interface ThinkingFilters {
-  keyword?: string; domainId?: number; unclassified?: boolean; archivedDomains?: boolean; status?: ThinkingStatus | 'ALL'
+  keyword?: string; domainId?: number; unclassified?: boolean; archivedDomains?: boolean; status?: ThinkingStatus | 'ALL' | 'ACTIVE'
   sort?: 'updated' | 'created' | 'latest'; page?: number; size?: number
 }
 export interface ThinkingCreate {

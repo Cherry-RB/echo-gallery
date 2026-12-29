@@ -61,7 +61,7 @@ const openTreasureHistory = (treasure: TreasureSummary) => {
   treasureHistoryVisible.value = true
 }
 const openCurrentItem = (key: string) => {
-  if (key === 'experiments') router.push('/thinking')
+  if (key === 'experiments') router.push('/thinking?status=ACTIVE')
   else if (key === 'works') router.push('/works')
   else if (key === 'treasures') router.push('/treasures')
 
@@ -84,7 +84,7 @@ const openCurrentItem = (key: string) => {
 
       <section v-else-if="overview && current.thinkingIssues.length" class="experiment-tries-panel" aria-labelledby="overview-experiment-tries-title">
         <SectionHeader id="overview-experiment-tries-title" eyebrow="思考場" title="可接續的議題" :count="current.activeIssueCount">
-          <template #actions><router-link class="overview-all-link" to="/thinking">查看全部</router-link></template>
+          <template #actions><router-link class="overview-all-link" to="/thinking?status=ACTIVE">查看全部可接續議題</router-link></template>
         </SectionHeader>
         <div class="experiment-try-list">
           <article
