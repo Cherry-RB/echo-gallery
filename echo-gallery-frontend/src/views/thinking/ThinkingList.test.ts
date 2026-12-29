@@ -42,6 +42,52 @@ async function renderForWrite(path = '/thinking', domains: ThinkingDomain[] = []
 }
 
 describe('列表寫入的登入與篩選邊界', () => {
+  it('領域依實際寬度收合，縮放與切換選取後重新計算，展開可顯示全部', async () => {
+    let width = 600
+    let resize = () => {}
+    const disconnect = vi.fn()
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(callback: ResizeObserverCallback) { resize = () => callback([], this as unknown as ResizeObserver) }
+      observe() {}
+      disconnect = disconnect
+    })
+    const clientWidth = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.matches('nav.thinking-domains') ? width : 0
+    })
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { width: this.tagName === 'BUTTON' ? 100 : 60, height: 30, x: 0, y: 0, top: 0, left: 0, bottom: 30, right: 60, toJSON() {} }
+    })
+    try {
+      const domains: ThinkingDomain[] = Array.from({ length: 6 }, (_, index) => ({
+        id: index + 1, name: `領域${index + 1}`, description: '', desiredChange: '', themeColor: 'LEAF',
+        version: 0, createdAt: '', updatedAt: '', archived: false, displayOrder: index,
+      }))
+      const { wrapper, router } = await renderForWrite('/thinking', domains)
+      const nav = wrapper.get('nav.thinking-domains')
+      expect(nav.findAll('a')).toHaveLength(9)
+      expect(nav.text()).not.toContain('顯示所有領域')
+      width = 410
+      resize(); await flushPromises()
+      expect(nav.findAll('a')).toHaveLength(5)
+      await nav.get('button').trigger('click')
+      expect(nav.findAll('a')).toHaveLength(9)
+      expect(nav.text()).toContain('收起領域')
+      await nav.get('button').trigger('click')
+      await router.push('/thinking?domain=6')
+      await flushPromises()
+      expect(nav.findAll('a').map(link => link.text())).toEqual(['全部議題', '領域1', '領域6', '未分類', '已封存'])
+      expect(nav.get('a[aria-current="page"]').text()).toBe('領域6')
+      width = 600
+      resize(); await flushPromises()
+      expect(nav.findAll('a')).toHaveLength(9)
+      expect(nav.find('button').exists()).toBe(false)
+      wrapper.unmount()
+      expect(disconnect).toHaveBeenCalled()
+    } finally {
+      clientWidth.mockRestore(); rect.mockRestore(); vi.unstubAllGlobals()
+    }
+  })
+
   it('封存前的領域書籤會導向對應封存分類，保留搜尋條件', async () => {
     const domain = { id: 7, name: '過去的領域', description: '', desiredChange: '', themeColor: 'LEAF', version: 1,
       createdAt: '', updatedAt: '', archived: true, displayOrder: 1 }

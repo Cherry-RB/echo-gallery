@@ -18,6 +18,7 @@ import { captureAuthSession } from '../../utils/authSession'
 import { thinkingStatuses, type ThinkingDomain, type ThinkingIssue, type ThinkingStatus } from '../../types/thinking'
 import { apiErrorMessage } from '../../utils/api/errorMessage'
 import { thinkingListState } from '../../utils/thinkingListState'
+import { fitDomainRow } from '../../utils/domainRow'
 
 const route = useRoute(), router = useRouter(), client = useQueryClient()
 const listState = thinkingListState(client)
@@ -91,12 +92,41 @@ const toggleDirection = (domainId: number) => {
   else collapsedDirections.add(domainId)
 }
 const showAllDomains = toRef(listState, 'showAllDomains')
+const domainNav = ref<HTMLElement>()
+const domainMeasure = ref<HTMLElement>()
+const domainFit = ref<{ overflow: boolean; indices: number[] }>({ overflow: false, indices: [] })
+let domainObserver: ResizeObserver | undefined
+const measureDomains = () => {
+  if (!domainNav.value || !domainMeasure.value || domainNav.value.clientWidth <= 0) return
+  const widths = Array.from(domainMeasure.value.children, child => child.getBoundingClientRect().width)
+  const gap = Number.parseFloat(getComputedStyle(domainNav.value).columnGap) || 0
+  domainFit.value = fitDomainRow(domainNav.value.clientWidth, widths.slice(0, 3), widths.slice(4), widths[3] ?? 0, gap,
+    activeDomains.value.findIndex(domain => domain.id === selectedDomain.value?.id))
+}
+const observeDomainSizes = () => {
+  domainObserver?.disconnect()
+  if (domainNav.value) domainObserver?.observe(domainNav.value)
+  for (const child of domainMeasure.value?.children ?? []) domainObserver?.observe(child)
+}
+onMounted(() => {
+  if (typeof ResizeObserver !== 'undefined') {
+    domainObserver = new ResizeObserver(measureDomains)
+    observeDomainSizes()
+  }
+  measureDomains()
+})
+watch([activeDomains, () => selectedDomain.value?.id], async () => {
+  await nextTick()
+  if (active) {
+    observeDomainSizes()
+    measureDomains()
+  }
+}, { flush: 'post' })
+onBeforeUnmount(() => domainObserver?.disconnect())
 const visibleDomains = computed(() => {
   const all = activeDomains.value
-  if (showAllDomains.value) return all
-  const visible = all.slice(0, 4)
-  if (selectedDomain.value && !selectedDomain.value.archived && !visible.includes(selectedDomain.value)) visible.push(selectedDomain.value)
-  return visible
+  if (showAllDomains.value || !domainFit.value.overflow) return all
+  return all.filter((_, index) => domainFit.value.indices.includes(index))
 })
 const domainLocation = (domain?: string) => ({
   path: '/thinking',
@@ -163,7 +193,14 @@ const remove = async (issue: ThinkingIssue) => {
         <el-button type="primary" @click="openCreate">＋新增議題</el-button>
       </template>
     </PageHeader>
-    <nav class="thinking-domains" aria-label="思考場領域">
+    <div ref="domainMeasure" class="thinking-domains thinking-domain-measure" aria-hidden="true" inert>
+      <span class="domain-measure-link">全部議題</span>
+      <span class="domain-measure-link">未分類</span>
+      <span class="domain-measure-link">已封存</span>
+      <el-button text tabindex="-1">顯示所有領域</el-button>
+      <span v-for="domain in activeDomains" :key="domain.id" class="domain-measure-link">{{ domain.name }}</span>
+    </div>
+    <nav ref="domainNav" class="thinking-domains" aria-label="思考場領域">
       <RouterLink :to="domainLocation()" :aria-current="domainValue === 'all' ? 'page' : undefined">全部議題</RouterLink>
       <RouterLink v-for="domain in visibleDomains" :key="domain.id" :to="domainLocation(String(domain.id))"
         :aria-current="params.domainId === domain.id ? 'page' : undefined">
@@ -171,7 +208,7 @@ const remove = async (issue: ThinkingIssue) => {
       </RouterLink>
       <RouterLink :to="domainLocation('unclassified')" :aria-current="params.unclassified ? 'page' : undefined">未分類</RouterLink>
       <RouterLink :to="domainLocation('archived')" :aria-current="archivedDomains ? 'page' : undefined">已封存</RouterLink>
-      <el-button v-if="activeDomains.length > 4" text :aria-expanded="showAllDomains" @click="showAllDomains = !showAllDomains">
+      <el-button v-if="domainFit.overflow" text :aria-expanded="showAllDomains" @click="showAllDomains = !showAllDomains">
         {{ showAllDomains ? '收起領域' : '顯示所有領域' }}
       </el-button>
       <el-button v-if="domains.isError.value" link type="primary" @click="domains.refetch()">重試載入領域</el-button>
@@ -257,11 +294,13 @@ const remove = async (issue: ThinkingIssue) => {
   </section>
 </template>
 <style scoped>
-.thinking-workspace { min-width: 0; }
+.thinking-workspace { position: relative; min-width: 0; }
 .thinking-archive-filter { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-sm); color: var(--el-text-color-secondary); font-size: var(--type-secondary); }
 .thinking-archive-filter .el-select { width: min(280px, 100%); }
 .thinking-domains { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-xs); margin-bottom: var(--space-md); }
-.thinking-domains a { padding: var(--space-xs) var(--space-sm); max-width: 100%; overflow-wrap: anywhere; color: var(--el-text-color-regular); background: var(--el-bg-color); text-decoration: none; border: 1px solid var(--el-border-color); border-radius: var(--radius-sm); font-size: var(--type-ui); line-height: var(--leading-ui); }
+.thinking-domains a, .domain-measure-link { padding: var(--space-xs) var(--space-sm); max-width: 100%; overflow-wrap: anywhere; color: var(--el-text-color-regular); background: var(--el-bg-color); text-decoration: none; border: 1px solid var(--el-border-color); border-radius: var(--radius-sm); font-size: var(--type-ui); line-height: var(--leading-ui); }
+.thinking-domain-measure { position: absolute; inset: 0 auto auto 0; width: 100%; height: 0; overflow: hidden; flex-wrap: nowrap; visibility: hidden; pointer-events: none; }
+.thinking-domain-measure > * { flex: none; max-width: none; white-space: nowrap; }
 .thinking-domains a:hover { color: var(--el-color-primary); border-color: var(--el-color-primary-light-5); }
 .thinking-domains a[aria-current] { color: var(--el-color-white); background: var(--el-color-primary); border-color: var(--el-color-primary); }
 .thinking-direction { min-width: 0; overflow-wrap: anywhere; }
