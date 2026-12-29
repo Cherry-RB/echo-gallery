@@ -1,5 +1,6 @@
 package com.echogallery.card;
 
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +20,7 @@ final class CardSearchSpecifications {
     private CardSearchSpecifications() {
     }
 
-    static Specification<Card> from(Long userId, CardSearchRequest request) {
+    static Specification<Card> from(Long userId, CardSearchRequest request, ZonedDateTime startOfToday) {
         List<Long> tagIds = request.getTagIds().stream().distinct().toList();
         String title = request.getTitle() == null ? null : request.getTitle().trim();
 
@@ -62,6 +63,36 @@ final class CardSearchSpecifications {
             }
             if (request.getNeedsProcessing() != null) {
                 predicates.add(criteriaBuilder.equal(root.get("needsProcessing"), request.getNeedsProcessing()));
+            }
+            if (request.getMinSnoozeCount() != null) {
+                predicates.add(criteriaBuilder.ge(root.get("snoozeCount"), request.getMinSnoozeCount()));
+            }
+            if (request.getMaxSnoozeCount() != null) {
+                predicates.add(criteriaBuilder.le(root.get("snoozeCount"), request.getMaxSnoozeCount()));
+            }
+            if (request.isNeverReviewed()) {
+                predicates.add(criteriaBuilder.isNull(root.get("lastOpenAt")));
+            }
+            if (request.isScheduleIssue()) {
+                predicates.add(criteriaBuilder.or(
+                        criteriaBuilder.and(criteriaBuilder.isNull(root.get("intervalDays")), criteriaBuilder.isNotNull(root.get("nextShowAt"))),
+                        criteriaBuilder.and(criteriaBuilder.isNotNull(root.get("intervalDays")), criteriaBuilder.isNull(root.get("nextShowAt")))));
+            }
+            // 與回流概況採用相同的日界線及集合定義，今日已提供的卡片也保留在範圍內。
+            if (request.isTodayReturnPool()) {
+                ZonedDateTime tomorrow = startOfToday.plusDays(1);
+                predicates.add(criteriaBuilder.or(
+                        criteriaBuilder.and(criteriaBuilder.greaterThanOrEqualTo(root.get("lastOfferedAt"), startOfToday),
+                                criteriaBuilder.lessThan(root.get("lastOfferedAt"), tomorrow)),
+                        criteriaBuilder.and(criteriaBuilder.lessThan(root.get("nextShowAt"), tomorrow),
+                                criteriaBuilder.or(criteriaBuilder.isNull(root.get("lastOfferedAt")),
+                                        criteriaBuilder.lessThan(root.get("lastOfferedAt"), startOfToday)))));
+            }
+            if (request.getForecastDate() != null) {
+                ZonedDateTime start = request.getForecastDate().atStartOfDay(startOfToday.getZone());
+                predicates.add(criteriaBuilder.isNotNull(root.get("intervalDays")));
+                predicates.add(criteriaBuilder.greaterThanOrEqualTo(root.get("nextShowAt"), start));
+                predicates.add(criteriaBuilder.lessThan(root.get("nextShowAt"), start.plusDays(1)));
             }
             if (!tagIds.isEmpty()) {
                 predicates.add(request.getTagMode() == CardSearchTagMode.AND

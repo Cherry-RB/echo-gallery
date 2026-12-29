@@ -1,7 +1,10 @@
 package com.echogallery.card;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+
+import org.springframework.format.annotation.DateTimeFormat;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
@@ -42,6 +45,19 @@ public class CardSearchRequest {
     @Max(value = 365, message = "最長回流週期不可超過 365 天")
     private Integer maxIntervalDays;
 
+    @Min(value = 0, message = "延後次數不可小於 0")
+    private Integer minSnoozeCount;
+
+    @Min(value = 0, message = "延後次數不可小於 0")
+    private Integer maxSnoozeCount;
+
+    private boolean neverReviewed;
+    private boolean scheduleIssue;
+    private boolean todayReturnPool;
+
+    @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+    private LocalDate forecastDate;
+
     private CardSearchSortBy sortBy = CardSearchSortBy.UPDATED_AT;
 
     private CardSearchDirection direction = CardSearchDirection.DESC;
@@ -58,6 +74,11 @@ public class CardSearchRequest {
         return minIntervalDays == null
                 || maxIntervalDays == null
                 || minIntervalDays <= maxIntervalDays;
+    }
+
+    @AssertTrue(message = "最少延後次數不可大於最多延後次數")
+    public boolean isSnoozeRangeValid() {
+        return minSnoozeCount == null || maxSnoozeCount == null || minSnoozeCount <= maxSnoozeCount;
     }
 
     @AssertTrue(message = "已暫停回流不可搭配回流週期範圍")

@@ -16,6 +16,12 @@ export interface CardSearchParams {
     recurrenceStatus?: CardSearchRecurrenceStatus;
     minIntervalDays?: number;
     maxIntervalDays?: number;
+    minSnoozeCount?: number;
+    maxSnoozeCount?: number;
+    neverReviewed?: boolean;
+    scheduleIssue?: boolean;
+    todayReturnPool?: boolean;
+    forecastDate?: string;
     sortBy?: CardSearchSortBy;
     direction?: CardSearchDirection;
     page?: number;

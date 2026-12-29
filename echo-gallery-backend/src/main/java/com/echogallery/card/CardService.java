@@ -209,7 +209,7 @@ public class CardService {
     public PageResponse<CardSummaryResponse> searchCards(CardSearchRequest request) {
         Long userId = SecurityUtil.getCurrentUserId();
         Page<Card> page = cardRepository.findAll(
-                CardSearchSpecifications.from(userId, request),
+                CardSearchSpecifications.from(userId, request, getStartOfTodayTaipei()),
                 PageRequest.of(request.getPage(), request.getSize()));
 
         List<Long> cardIds = page.getContent().stream().map(Card::getId).toList();

@@ -5,7 +5,7 @@ defineOptions({ name: 'SearchView' })
 
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { keepPreviousData, useQuery } from '@tanstack/vue-query'
-import { useRouter } from 'vue-router'
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import CardItem from '../components/CardItem.vue'
 import AppEmptyState from '../components/ui/AppEmptyState.vue'
@@ -21,10 +21,15 @@ import type { TagPage } from '../types/tag'
 import { cardApi } from '../utils/api/cardApi'
 import { tagApi } from '../utils/api/tagApi'
 import { cardSearchQueryKey } from '../utils/cardSearch'
+import { cardOverviewFilters, overviewFilterLabels } from '../utils/cardOverviewNavigation'
 import { Search } from '@element-plus/icons-vue'
 
 const PAGE_SIZE = 20
 const router = useRouter()
+const route = useRoute()
+const initialFilters = cardOverviewFilters(route.query)
+const { minSnoozeCount, maxSnoozeCount, neverReviewed, scheduleIssue, todayReturnPool, forecastDate, ...initialStandard } = initialFilters
+const overviewFilters = ref<CardSearchParams>({ minSnoozeCount, maxSnoozeCount, neverReviewed, scheduleIssue, todayReturnPool, forecastDate })
 
 interface SearchForm {
   id: string
@@ -68,12 +73,12 @@ const toSearchFilters = (source: SearchForm): CardSearchParams => ({
   direction: source.direction,
 })
 
-const form = reactive<SearchForm>(defaultForm())
+const form = reactive<SearchForm>({ ...defaultForm(), ...initialStandard })
 const tagPopoverVisible = ref(false)
 const tagSearchQuery = ref('')
 const debouncedTagSearchQuery = ref('')
 let tagSearchDebounceTimer: ReturnType<typeof setTimeout> | undefined
-const appliedFilters = ref<CardSearchParams>(toSearchFilters(defaultForm()))
+const appliedFilters = ref<CardSearchParams>({ ...overviewFilters.value, ...toSearchFilters(form) })
 const page = ref(0)
 
 const requestParams = computed<CardSearchParams>(() => ({
@@ -94,7 +99,7 @@ const visibleRange = computed(() => {
 
 const activeFilterLabels = computed(() => {
   const filters = appliedFilters.value
-  const labels: string[] = []
+  const labels: string[] = overviewFilterLabels(filters)
   if (filters.id) labels.push(`卡片 ID：${filters.id}`)
   if (filters.title) labels.push(`標題：${filters.title}`)
   if (filters.tagIds?.length) {
@@ -103,11 +108,11 @@ const activeFilterLabels = computed(() => {
     labels.push(`標籤：${names.join(filters.tagMode === 'AND' ? ' ＋ ' : '／')}`)
   }
   if (filters.needsProcessing) labels.push('待整理')
-  if (filters.archiveStatus && filters.archiveStatus !== 'ACTIVE') {
-    labels.push(`使用狀態：${filters.archiveStatus === 'ARCHIVED' ? '已封存' : '全部'}`)
+  if (filters.archiveStatus) {
+    labels.push(`使用狀態：${filters.archiveStatus === 'ACTIVE' ? '未封存' : filters.archiveStatus === 'ARCHIVED' ? '已封存' : '全部'}`)
   }
   if (filters.recurrenceStatus && filters.recurrenceStatus !== 'ALL') {
-    labels.push(`回流：${filters.recurrenceStatus === 'ACTIVE' ? '回流中' : '已暫停'}`)
+    labels.push(`回流：${filters.recurrenceStatus === 'ACTIVE' ? '已設定回流' : '已暫停回流'}`)
   }
   if (filters.minIntervalDays || filters.maxIntervalDays) {
     labels.push(`週期：${filters.minIntervalDays ?? 1}–${filters.maxIntervalDays ?? 365} 天`)
@@ -221,7 +226,7 @@ const applySearch = () => {
     ElMessage.warning('最少回流天數不可大於最多回流天數')
     return
   }
-  appliedFilters.value = { ...toSearchFilters(form), id: normalizedId }
+  appliedFilters.value = { ...overviewFilters.value, ...toSearchFilters(form), id: normalizedId }
   page.value = 0
 }
 
@@ -235,13 +240,30 @@ const applySorting = () => {
 }
 
 const clearSearch = () => {
+  overviewFilters.value = {}
   Object.assign(form, defaultForm())
   applySearch()
+  void router.replace({ path: '/search' })
 }
 
 const openDetail = (cardId: string) => {
-  router.push({ name: 'CardDetail', params: { id: cardId }, query: { from: 'search' } })
+  router.push({ name: 'CardDetail', params: { id: cardId }, query: { from: 'search', returnTo: route.fullPath } })
 }
+
+let lastOverviewQuery: string | undefined
+onBeforeRouteLeave(to => {
+  if (to.name !== 'CardDetail') lastOverviewQuery = undefined
+})
+watch(() => route.path === '/search' ? JSON.stringify(route.query) : undefined, signature => {
+  if (signature === undefined || signature === lastOverviewQuery) return
+  lastOverviewQuery = signature
+  const filters = cardOverviewFilters(route.query)
+  const { minSnoozeCount, maxSnoozeCount, neverReviewed, scheduleIssue, todayReturnPool, forecastDate, ...standard } = filters
+  overviewFilters.value = { minSnoozeCount, maxSnoozeCount, neverReviewed, scheduleIssue, todayReturnPool, forecastDate }
+  Object.assign(form, defaultForm(), standard)
+  appliedFilters.value = { ...overviewFilters.value, ...toSearchFilters(form) }
+  page.value = 0
+}, { immediate: true })
 </script>
 
 <template>
@@ -252,6 +274,11 @@ const openDetail = (cardId: string) => {
           <header class="search-filter-header">
             <h1><el-icon><Search /></el-icon> 卡片查詢</h1>
           </header>
+          <section v-if="overviewFilterLabels(overviewFilters).length" class="filter-section overview-conditions" aria-label="統計明細條件">
+            <h2 class="filter-section-title">統計明細條件</h2>
+            <p v-for="label in overviewFilterLabels(overviewFilters)" :key="label">{{ label }}</p>
+            <el-button link type="primary" @click="clearSearch">清除條件，查詢全部未封存卡片</el-button>
+          </section>
           <section class="filter-section" aria-label="主要查詢條件">
           <div class="primary-filter-row">
           <label class="compact-field id-field" :class="fieldClass('id')">
@@ -327,8 +354,8 @@ const openDetail = (cardId: string) => {
             <span>回流狀態</span>
             <el-select v-model="form.recurrenceStatus">
               <el-option label="全部" value="ALL" />
-              <el-option label="回流中" value="ACTIVE" />
-              <el-option label="已暫停" value="PAUSED" />
+              <el-option label="已設定回流" value="ACTIVE" />
+              <el-option label="已暫停回流" value="PAUSED" />
             </el-select>
           </label>
           <div class="compact-field interval-field" :class="fieldClass('interval')">

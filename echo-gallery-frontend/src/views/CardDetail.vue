@@ -37,6 +37,13 @@ const goBack = () => {
   }
   // 沒有紀錄（重新整理 / 外部連結進入）→ 退回到 query 記錄的來源看板，沒有就給預設值
   if (route.query.from === 'tag' || route.query.from === 'search') {
+    if (route.query.from === 'search' && typeof route.query.returnTo === 'string') {
+      const target = router.resolve(route.query.returnTo)
+      if (target.path === '/search') {
+        router.push(target.fullPath)
+        return
+      }
+    }
     router.push(route.query.from === 'tag' ? '/center/tag' : '/search');
     return;
   }
