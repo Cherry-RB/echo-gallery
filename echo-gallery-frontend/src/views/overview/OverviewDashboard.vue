@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { useRouter } from 'vue-router'
 import PageHeader from '../../components/ui/PageHeader.vue'
 import SectionHeader from '../../components/ui/SectionHeader.vue'
+import RecordCount from '../../components/ui/RecordCount.vue'
 import RecordHistoryTrigger from '../../components/ui/RecordHistoryTrigger.vue'
 import HistoryDialog from '../../components/ui/HistoryDialog.vue'
 import TreasureRankBadge from '../../components/treasure/TreasureRankBadge.vue'
@@ -97,7 +98,7 @@ const openCurrentItem = (key: string) => {
                 <span>{{ experimentTry.title }}</span>
               </el-tooltip>
             </button>
-              <div class="experiment-try-record-action"><el-button class="app-card-record-action" link type="primary" size="small" @click="recordingIssueId = experimentTry.id">＋紀錄</el-button><span v-if="experimentTry.recordCount > 0">紀錄 {{ experimentTry.recordCount }} 次</span></div>
+              <div class="experiment-try-record-action"><el-button class="app-card-record-action" link type="primary" size="small" @click="recordingIssueId = experimentTry.id">＋紀錄</el-button><RecordCount v-if="experimentTry.recordCount > 0" :count="experimentTry.recordCount" :aria-label="'紀錄 ' + experimentTry.recordCount + ' 次'" /></div>
             </div>
             <button type="button" class="experiment-try-summary" @click="openExperiment(experimentTry.id)">
               <el-tooltip v-if="(experimentTry.nextStep || experimentTry.latestPreview || experimentTry.currentFocus)" :content="(experimentTry.nextStep || experimentTry.latestPreview || experimentTry.currentFocus)" :show-after="400" placement="top" popper-class="content-tooltip">

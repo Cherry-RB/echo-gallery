@@ -62,7 +62,7 @@ describe('總覽成果行動入口', () => {
   it('作品排在全部實驗摘要後方，並以最新思考紀錄摘要導向實驗詳情', async () => {
     const thinkingIssues = Array.from({ length: 9 }, (_, index) => ({
       id: index + 1, title: '議題 ' + (index + 1), description: '', currentFocus: '', nextStep: '', conclusion: '', status: 'THINKING' as const, domain: null,
-      latestPreview: '繼續觀察', latestCreatedAt: null, latestEditedAt: null, hasHistory: false, recordCount: 2,
+      latestPreview: '繼續觀察', latestCreatedAt: null, latestEditedAt: null, hasHistory: false, recordCount: index === 8 ? 0 : 2,
       infoVersion: 0, contentVersion: 0, counterVersion: 0, materialsVersion: 0, rowVersion: 0, createdAt: '', updatedAt: '',
     }))
     const wrapper = render([], 0, 1, { activeIssueCount: 12, thinkingIssues })
@@ -74,6 +74,12 @@ describe('總覽成果行動入口', () => {
     expect(wrapper.findAll('.experiment-try-item')).toHaveLength(9)
     expect(panel.get('[aria-label="可接續的議題數量：12"]').text()).toBe('12')
     expect(panel.get('.experiment-try-title-row').find('.experiment-try-record-action').exists()).toBe(true)
+    const recordCount = panel.get('.experiment-try-record-action .record-count')
+    expect(recordCount.text()).toBe('2')
+    expect(recordCount.attributes('aria-label')).toBe('紀錄 2 次')
+    expect(recordCount.element.tagName).toBe('SPAN')
+    expect(panel.findAll('.experiment-try-record-action .record-count')).toHaveLength(8)
+    expect(panel.findAll('.experiment-try-record-action button')).toHaveLength(9)
     expect(panel.text()).toContain('繼續觀察')
     await wrapper.get('.experiment-try-title').trigger('click')
     expect(state.push).toHaveBeenCalledWith('/thinking/1')
