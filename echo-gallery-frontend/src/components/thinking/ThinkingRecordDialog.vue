@@ -61,7 +61,7 @@ const save = async () => {
 }
 </script>
 <template>
-  <AppDialog ref="shell" :model-value="modelValue" title="新增紀錄" pattern="form" :draft="text" :busy="busy"
+  <AppDialog ref="shell" :model-value="modelValue" title="新增紀錄" pattern="form" scroll-body :draft="text" :busy="busy"
     width="min(680px, calc(100vw - 32px))" @update:model-value="emit('update:modelValue', $event)">
     <el-skeleton v-if="loading" :rows="3" animated />
     <template v-else>
