@@ -319,7 +319,7 @@ const remove = async (issue: ThinkingIssue) => {
 .thinking-direction-arrow { font-size: var(--type-section-title); font-weight: var(--weight-semibold); }
 .thinking-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 180px) minmax(120px, 180px) auto; gap: var(--space-sm); align-items: center; }
 .thinking-result-summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); color: var(--el-text-color-secondary); font-size: var(--type-secondary); }
-.thinking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); align-items: start; }
+.thinking-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-md); align-items: stretch; }
 .thinking-list :deep(.app-page-actions) { gap: var(--space-xs); }
 @media (max-width: 760px) {
   .thinking-grid { grid-template-columns: minmax(0, 1fr); }
